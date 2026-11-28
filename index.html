@@ -73,6 +73,7 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
 .kmt{width:100%;border-collapse:collapse;font-size:14px}
 .kmt th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:4px 8px 4px 0;border-bottom:1px solid var(--dash)}
 .kmt td:first-child{white-space:nowrap}
+.fits td:first-child{white-space:normal;width:34%;padding-right:12px}
 .kmt td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .curve{width:100%;height:120px;display:block;background:var(--tile);border-radius:10px}
 .marks{position:relative;height:24px;margin-top:6px}
@@ -105,7 +106,7 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
   <section class="hero">
     <h1>Drop in a track. Get its mood, key, tempo and color.</h1>
     <p class="notice">Free tool for checking your own music. Please use it only on tracks you made or have the right to analyze. Do not use it to look at other people's music without permission, or to copy, steal or pass off someone else's work, or for any illegal or harmful purpose. The author is not responsible for misuse.</p>
-    <p class="sub">Built for composers and game masters. Your audio never leaves your machine: everything is analyzed right here in this page.</p>
+    <p class="sub">Built for composers placing music in film, TV, documentaries, games, ads, tabletop RPGs and more. Your audio never leaves your machine: everything is analyzed right here in this page.</p>
   </section>
 
   <section id="drop" class="drop no-print" aria-label="Audio file drop zone">
@@ -160,20 +161,30 @@ var SCRIABIN = [
 var MAJOR = [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
 var MINOR = [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
 
+function lengthUse(d) {
+  if (d < 20) return 'Very short: works as a sting, logo, bumper or notification sound.';
+  if (d < 75) return 'Short: fits 30 to 60 second spots, ad cutdowns, intros and transitions.';
+  if (d < 200) return 'Cue length: fits a scene cue, trailer or promo bed, or a game encounter loop. Cut-downs of 30 and 60 seconds could be made from it.';
+  return 'Full length: fits a long scene, a documentary segment, a main-theme or album-style track. Cut-downs of 30 and 60 seconds could be made from it.';
+}
 var MOODS = {
   HP: { words: ['Heroic','Driving','Triumphant','Adventurous'],
+        fits: [['Film and trailers','Adventure and family trailers, hero moments, montage and underdog-wins scenes'],['TV and streaming','Series openers and title cards, reality or competition shows, feel-good episode endings'],['Documentary and op-docs','Exploration, innovation and human-triumph stories, uplifting final acts'],['Games','Overworld travel, victory screens, racing or action menus, tabletop road scenes'],['Advertising and brand','Tech launches, sports, automotive and travel spots, brand anthem films'],['Online and social','Channel intros, travel and fitness vlogs, event promos']],
         scenes: ['Travel montage','Tavern celebration','Charge into battle','Triumphant return'],
         blurb: 'Bright, forward momentum. Use it when the party is on the move with the wind at their backs: a road montage, a victory, or the start of a big push. It lifts the table without feeling dangerous.',
         film: 'Suits adventure trailers, training or travel sequences, and upbeat sports or tech spots.' },
   HN: { words: ['Tense','Fierce','Menacing','Relentless'],
+        fits: [['Film and trailers','Thriller, action and horror trailers, chase and fight scenes, tension builds'],['TV and streaming','Crime and action dramas, cliffhanger cuts, sports-doc stakes'],['Documentary and op-docs','True crime, investigative reveals, conflict and war segments'],['Games','Boss fights, combat encounters, stealth detection, tabletop battle scenes'],['Advertising and brand','Gaming, motorsport and fitness spots with attitude'],['Online and social','Hype reels, gaming highlights, intense edits and teasers']],
         scenes: ['Boss fight','Chase through danger','Ambush','Siege'],
         blurb: 'Driving and dark. Use it when the stakes spike: a boss reveal, a pursuit, an ambush. Start it as initiative is rolled to push urgency, and let it run until the fight is decided.',
         film: 'Suits thriller and action cues, chase scenes, and tense trailer builds.' },
   LP: { words: ['Warm','Peaceful','Hopeful','Gentle'],
+        fits: [['Film and trailers','Romance and family drama, quiet emotional beats, closing scenes'],['TV and streaming','Slice-of-life and drama underscore, lifestyle and cooking shows, gentle end credits'],['Documentary and op-docs','Nature, personal portraits, reflective narration beds'],['Games','Safe-town and rest areas, menus, tabletop downtime and roleplay scenes'],['Advertising and brand','Wellness, home, food, banking and healthcare spots'],['Online and social','Podcast beds, tutorials and explainers, study or relaxation streams']],
         scenes: ['Quiet village','Campfire rest','Tavern evening','Royal court'],
         blurb: 'Calm and warm. Use it for downtime: arriving in a safe town, shopping, a long rest, or roleplay-heavy scenes where players talk over it. It settles the table.',
         film: 'Suits reflective drama, documentary underscore, and gentle lifestyle or brand placements.' },
   LN: { words: ['Somber','Brooding','Melancholic','Eerie'],
+        fits: [['Film and trailers','Drama, horror and mystery underscore, loss and memory scenes, suspense beds'],['TV and streaming','Prestige drama, true-crime reenactments, quiet tension under dialogue'],['Documentary and op-docs','Historical and tragedy segments, investigative mood, somber narration beds'],['Games','Dungeons, ruins and exploration with dread, tabletop mystery scenes'],['Advertising and brand','Public-service and charity spots, luxury or fragrance with a darker tone'],['Online and social','Horror and mystery channels, dark ambience loops, short-film scoring']],
         scenes: ['Dungeon crawl','Haunted ruins','Funeral or loss','Stealth infiltration'],
         blurb: 'Slow and shadowed. Use it for exploration with dread: ruins, dungeons, mourning, or quiet infiltration. Keep the volume low so your own voice carries over it.',
         film: 'Suits dark drama, horror and mystery underscore, and suspense beds.' }
@@ -668,7 +679,7 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
   return {
     duration: duration, bpm: tempo.bpm, tempoStrength: tempo.strength, key: gk, keyName: keyLabel(gk),
     color: SCRIABIN[gk.tonic], sig: keySig(gk), rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
-    quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film,
+    quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film, fits: M.fits, lengthUse: lengthUse(duration),
     sections: seg.sections, cues: seg.cues, curve: ci.curve
   };
 };
@@ -705,7 +716,7 @@ function keyTag(k) {
   return '#' + base + k.mode.charAt(0).toUpperCase() + k.mode.slice(1);
 }
 function hashtags(r) {
-  var out = ['#TTRPGMusic', '#TabletopRPG', '#GameMasterTools', '#IndieComposer', '#FilmScoring', '#SyncMusic'];
+  var out = ['#IndieComposer', '#FilmScoring', '#SyncMusic', '#MusicForPicture', '#TVMusic', '#DocumentaryMusic', '#GameAudio', '#TTRPGMusic'];
   r.moods.forEach(function (m) { out.push('#' + tagWord(m)); });
   r.scenes.forEach(function (m) { out.push('#' + tagWord(m)); });
   var b = r.bpm;
@@ -741,9 +752,13 @@ function reportText(name, r) {
   L.push('');
   L.push('## Best guess (predicted from acoustic features)');
   L.push('- Mood: ' + r.moods.join(', '));
-  L.push('- Scenes: ' + r.scenes.join(', '));
-  L.push('- Game master use: ' + r.blurb);
+  L.push('- Tabletop RPG scenes: ' + r.scenes.join(', '));
+  L.push('- Tabletop RPG use: ' + r.blurb);
   L.push('- Film and sync: ' + r.film);
+  L.push('');
+  L.push('## Could fit (best guess by use)');
+  r.fits.forEach(function (f) { L.push('- ' + f[0] + ': ' + f[1]); });
+  L.push('- Length: ' + r.lengthUse);
   L.push('');
   L.push('## Energy arc and cue points');
   if (r.cues.length) {
@@ -834,9 +849,10 @@ function render(name, r) {
       '<p class="note" style="margin:0">Matched to the key\'s tonic. Major and minor share a color, and sources differ a little on exact hues. One documented system, not a universal standard.</p>' + staffHtml + kmHtml + '</div>' +
       '<div class="card guesscard"><div class="label" style="margin:0">BEST GUESS FROM ACOUSTIC FEATURES</div>' +
       '<div><h3>Mood</h3><div class="chips">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
-      '<div><h3>Scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
-      '<div><h3>How a game master could use it</h3><p>' + esc(r.blurb) + '</p></div>' +
-      '<div><h3>Film and sync</h3><p>' + esc(r.film) + '</p></div></div>' +
+      '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
+      '<div><h3>Tabletop RPG use</h3><p>' + esc(r.blurb) + '</p></div>' +
+      '<div><h3>Film and sync</h3><p>' + esc(r.film) + '</p></div>' +
+      '<div><h3>Could fit: best guess by use</h3><table class="kmt fits"><tbody>' + r.fits.map(function (f) { return '<tr><td><strong>' + esc(f[0]) + '</strong></td><td>' + esc(f[1]) + '</td></tr>'; }).join('') + '<tr><td><strong>Length</strong></td><td>' + esc(r.lengthUse) + '</td></tr></tbody></table></div></div>' +
     '</div>' +
     arcHtml + '<div><div class="label">HASHTAG IDEAS</div><div class="chips">' + tags.map(function (t) { return '<span class="chip tagchip">' + esc(t) + '</span>'; }).join('') + '</div><p class="note">Suggestions built from the mood, scenes, tempo and key. Copy text and Save .md include them.</p></div>' +
     '<div><div class="label">SECTIONS: WHERE THE KEY OR ENERGY CHANGES</div><div class="bar">' + bar + '</div><div class="seglist">' + list + '</div>' +

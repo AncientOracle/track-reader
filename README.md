@@ -34,7 +34,7 @@ Drop in one MP3, WAV, FLAC, M4A, MP4 or OGG file (MP4 and other video files work
 - A simple chord-chart style list of the key changes found (time, key, signature, and the key's role against the home key, such as IV or relative minor). Only clear key moves of 16 seconds or more are listed. It is a key map, not a chord chart.
 
 **Best guess (predicted from acoustic features)**
-- Mood words, scene suggestions, a game master blurb and a film/sync note
+- Mood words, a "could fit" list by use (film and trailers, TV and streaming, documentary and op-docs, games, advertising, online and social), a length-use note, plus tabletop RPG scenes and a game master blurb
 - Sections split where the energy level or the key changes, each with its level, key, Scriabin color and mood word
 - Hashtag ideas built from the mood, scenes, tempo and key
 
