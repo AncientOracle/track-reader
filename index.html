@@ -66,6 +66,13 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 footer{font-size:14px;color:var(--muted);max-width:760px}
 [hidden]{display:none!important}
 .print-only{display:none}
+.staffbox{margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:8px}
+.staff{width:100%;max-width:340px;height:auto;display:block}
+.keymap{display:flex;flex-direction:column;gap:4px;margin-top:14px}
+.kmt{width:100%;border-collapse:collapse;font-size:14px}
+.kmt th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:4px 8px 4px 0;border-bottom:1px solid var(--dash)}
+.kmt td:first-child{white-space:nowrap}
+.kmt td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .curve{width:100%;height:120px;display:block;background:var(--tile);border-radius:10px}
 .marks{position:relative;height:24px;margin-top:6px}
 .marks span{position:absolute;transform:translateX(-50%);font-size:13px;color:var(--muted)}
@@ -296,7 +303,76 @@ function detectKey(c) {
   return { idx: best, tonic: best % 12, mode: best >= 12 ? 'minor' : 'major', score: score, gap: gap, conf: conf };
 }
 
-function keyLabel(k) { return NOTE_NAMES[k.tonic] + ' ' + k.mode; }
+/* Key signature = the signature of the major key that shares the same notes (D dorian and A minor both use C major's). */
+var PARENT_OFFSET = { major: 0, minor: 3, dorian: 10, phrygian: 8, lydian: 7, mixolydian: 5, locrian: 1 };
+var SIG_BY_MAJOR = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5]; /* sharps positive, flats negative, by major tonic C Db D Eb E F F# G Ab A Bb B */
+var SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+var FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+var SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B'], FLAT_ORDER = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+function keySig(k) {
+  var parent = (k.tonic + (PARENT_OFFSET[k.mode] || 0)) % 12;
+  return { parent: parent, n: SIG_BY_MAJOR[parent] };
+}
+function spell(pc, n) { return (n > 0 ? SHARP_NAMES : FLAT_NAMES)[pc]; }
+function keyLabel(k) { return spell(k.tonic, keySig(k).n) + ' ' + k.mode; }
+function sigText(n) {
+  if (!n) return 'no sharps or flats';
+  var a = Math.abs(n), names = (n > 0 ? SHARP_ORDER : FLAT_ORDER).slice(0, a).map(function (x) { return x + (n > 0 ? '#' : 'b'); });
+  return a + (n > 0 ? (a === 1 ? ' sharp' : ' sharps') : (a === 1 ? ' flat' : ' flats')) + ' (' + names.join(', ') + ')';
+}
+
+var ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', 'bV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
+function sigShort(n) { return n === 0 ? 'none' : Math.abs(n) + (n > 0 ? '#' : 'b'); }
+
+/* A chord-chart style list of the keys found: merge neighbours in the same key, say how each relates to the home key. */
+function keyMap(r) {
+  var home = r.key, rows = [];
+  r.sections.forEach(function (sc) {
+    var last = rows[rows.length - 1];
+    if (last && last.tonic === sc.key.tonic && last.mode === sc.key.mode) { last.end = sc.end; return; }
+    rows.push({ start: sc.start, end: sc.end, tonic: sc.key.tonic, mode: sc.key.mode, major: sc.key.major, label: sc.label, n: keySig(sc.key).n });
+  });
+  var homeN = keySig(home).n;
+  rows.forEach(function (row) {
+    if (row.tonic === home.tonic && row.mode === home.mode) { row.rel = 'home key'; return; }
+    var iv = (row.tonic - home.tonic + 12) % 12, rn = ROMAN[iv];
+    var pre = rn.charAt(0) === 'b' ? 'b' : '', core = rn.replace(/^b/, '');
+    var num = pre + (row.major ? core : core.toLowerCase());
+    var note = '';
+    if (row.tonic === home.tonic) note = ' (same tonic, different mode)';
+    else if (home.mode === 'major' && row.mode === 'minor' && iv === 9) note = ' (relative minor)';
+    else if (home.mode === 'minor' && row.mode === 'major' && iv === 3) note = ' (relative major)';
+    else if (row.n === homeN) note = ' (same signature)';
+    row.rel = num + note;
+  });
+  return rows;
+}
+
+/* A treble clef staff with the key signature, drawn as plain SVG (no fonts needed). */
+function staffSvg(n) {
+  var top = 40, sp = 10, X0 = 6, X1 = 234, ink = '#F2EEE6', line = '#8F887D', out = '', i;
+  for (i = 0; i < 5; i++) out += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + (top + i * sp) + '" y2="' + (top + i * sp) + '" stroke="' + line + '" stroke-width="1.2"/>';
+  out += '<line x1="' + X0 + '" x2="' + X0 + '" y1="' + top + '" y2="' + (top + 4 * sp) + '" stroke="' + line + '" stroke-width="1.6"/>';
+  out += '<line x1="' + X1 + '" x2="' + X1 + '" y1="' + top + '" y2="' + (top + 4 * sp) + '" stroke="' + line + '" stroke-width="1.6"/>';
+  out += '<path d="M 25,96 C 25,104 35,104 35,95 L 35,31 C 35,13 51,16 47,33 C 44,47 22,54 22,69 C 22,86 48,86 47,71 C 46,58 30,59 30,69 C 30,75 39,76 40,71" fill="none" stroke="' + ink + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  var sharpPos = [0, 3, -1, 2, 5, 1, 4], flatPos = [4, 1, 5, 2, 6, 3, 7];
+  var count = Math.abs(n), pos = n > 0 ? sharpPos : flatPos;
+  for (i = 0; i < count; i++) {
+    var cx = 64 + i * 12, cy = top + pos[i] * (sp / 2);
+    if (n > 0) {
+      out += '<g stroke="' + ink + '" fill="none" stroke-linecap="butt">' +
+        '<line x1="' + (cx - 2.3) + '" x2="' + (cx - 2.3) + '" y1="' + (cy - 8) + '" y2="' + (cy + 9) + '" stroke-width="1.2"/>' +
+        '<line x1="' + (cx + 2.3) + '" x2="' + (cx + 2.3) + '" y1="' + (cy - 9) + '" y2="' + (cy + 8) + '" stroke-width="1.2"/>' +
+        '<line x1="' + (cx - 5) + '" x2="' + (cx + 5) + '" y1="' + (cy - 1.5) + '" y2="' + (cy - 4.5) + '" stroke-width="2.4"/>' +
+        '<line x1="' + (cx - 5) + '" x2="' + (cx + 5) + '" y1="' + (cy + 4.5) + '" y2="' + (cy + 1.5) + '" stroke-width="2.4"/></g>';
+    } else {
+      out += '<g stroke="' + ink + '" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+        '<line x1="' + (cx - 2.5) + '" x2="' + (cx - 2.5) + '" y1="' + (cy - 12) + '" y2="' + (cy + 4.5) + '" stroke-width="1.4"/>' +
+        '<path d="M ' + (cx - 2.5) + ',' + (cy + 4.5) + ' C ' + (cx + 6) + ',' + (cy + 1) + ' ' + (cx + 6) + ',' + (cy - 6) + ' ' + (cx - 2.5) + ',' + (cy - 2) + '" stroke-width="1.7"/></g>';
+    }
+  }
+  return '<svg class="staff" viewBox="0 0 240 116" role="img" aria-label="Treble clef staff showing the key signature: ' + sigText(n) + '">' + out + '</svg>';
+}
 
 /* Krumhansl-Schmuckler finds which SET of notes fits. The bass line then tells us which note
    feels like home, so a D dorian piece (same notes as C major) is not called C major. */
@@ -313,16 +389,16 @@ function tonalCenter(chroma, bass) {
     var peak = 0;
     for (i = 1; i < 12; i++) if (bass[i] > bass[peak]) peak = i;
     var sh = function (pc) { return bass[pc] / tot; };
-    var deg = (peak - m + 12) % 12, home = NOTE_NAMES[m] + ' major';
+    var deg = (peak - m + 12) % 12, home = spell(m, SIG_BY_MAJOR[m]) + ' major';
     if (MODE_NAMES[deg] && sh(peak) >= 0.35 && sh(peak) >= 1.6 * sh(m) && sh(peak) >= 1.6 * sh(rel)) {
       out.tonic = peak; out.mode = MODE_NAMES[deg]; out.major = (deg === 5 || deg === 7);
-      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + NOTE_NAMES[peak]; 
+      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + spell(peak, SIG_BY_MAJOR[m]);
     } else if (k.mode === 'major' && sh(rel) >= 0.3 && sh(rel) >= 1.6 * sh(m)) {
       out.tonic = rel; out.mode = 'minor'; out.major = false;
-      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + NOTE_NAMES[rel];
+      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + spell(rel, SIG_BY_MAJOR[m]);
     } else if (k.mode === 'minor' && sh(m) >= 0.3 && sh(m) >= 1.6 * sh(k.tonic)) {
       out.tonic = m; out.mode = 'major'; out.major = true;
-      out.modalNote = 'the notes fit ' + NOTE_NAMES[k.tonic] + ' minor, but the bass centers on ' + NOTE_NAMES[m];
+      out.modalNote = 'the notes fit ' + spell(k.tonic, SIG_BY_MAJOR[m]) + ' minor, but the bass centers on ' + spell(m, SIG_BY_MAJOR[m]);
     }
   }
   return out;
@@ -589,13 +665,13 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
   var arcText = parts.length > 1 ? 'Energy arc: ' + parts.join(', then ') + '. ' : '';
   return {
     duration: duration, bpm: tempo.bpm, tempoStrength: tempo.strength, key: gk, keyName: keyLabel(gk),
-    color: SCRIABIN[gk.tonic], rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
+    color: SCRIABIN[gk.tonic], sig: keySig(gk), rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
     quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film,
     sections: seg.sections, cues: seg.cues, curve: ci.curve
   };
 };
 
-TR.SCRIABIN = SCRIABIN; TR.NOTE_NAMES = NOTE_NAMES; TR.detectKey = detectKey; TR.tonalCenter = tonalCenter;
+TR.SCRIABIN = SCRIABIN; TR.NOTE_NAMES = NOTE_NAMES; TR.detectKey = detectKey; TR.tonalCenter = tonalCenter; TR.staffSvg = staffSvg; TR.keySig = keySig; TR.sigText = sigText; TR.keyMap = keyMap;
 if (typeof module !== 'undefined' && module.exports) module.exports = TR;
 if (typeof document === 'undefined') return;
 
@@ -622,7 +698,7 @@ function tagWord(str) {
   return String(str).replace(/[^A-Za-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join('');
 }
 function keyTag(k) {
-  var n = NOTE_NAMES[k.tonic], base = n.charAt(0);
+  var n = spell(k.tonic, keySig(k).n), base = n.charAt(0);
   if (n.length === 2) base += (n.charAt(1) === 'b' ? 'Flat' : 'Sharp');
   return '#' + base + k.mode.charAt(0).toUpperCase() + k.mode.slice(1);
 }
@@ -652,6 +728,7 @@ function reportText(name, r) {
   L.push('## Measured from the audio');
   L.push('- Tempo: ' + Math.round(r.bpm) + ' BPM (estimated, half or double time is possible)');
   L.push('- Key: ' + r.keyName + (r.key.modalNote ? ' (' + r.key.modalNote + ')' : ' (confidence: ' + r.key.conf + ')'));
+  L.push('- Key signature: ' + sigText(r.sig.n));
   L.push('- Length: ' + fmt(r.duration));
   L.push('- Average level: ' + r.rmsDb.toFixed(1) + ' dBFS RMS');
   L.push('- Energy: ' + r.energy);
@@ -679,6 +756,11 @@ function reportText(name, r) {
     L.push((i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + ': ' + s.level + ', ' + s.label + ', ' + s.color.name + ', mood guess: ' + s.mood);
   });
   L.push('');
+  L.push('## Key map');
+  var km = keyMap(r);
+  km.forEach(function (row) { L.push('- ' + fmt(row.start) + ' to ' + fmt(row.end) + ': ' + row.label + ', signature ' + sigShort(row.n) + ', ' + row.rel); });
+  if (km.length === 1) L.push('- No key changes found: one key for the whole track.');
+  L.push('');
   L.push('## Hashtag ideas');
   L.push(hashtags(r).join(' '));
   L.push('');
@@ -689,6 +771,13 @@ function reportText(name, r) {
 
 function render(name, r) {
   var tags = hashtags(r);
+  var kmRows = keyMap(r);
+  var kmHtml = '<div class="keymap"><div class="label" style="margin:0 0 6px">KEY MAP</div><table class="kmt"><thead><tr><th>Time</th><th>Key</th><th>Sig.</th><th>Role</th></tr></thead><tbody>' +
+    kmRows.map(function (row) { return '<tr><td>' + fmt(row.start) + ' to ' + fmt(row.end) + '</td><td>' + esc(row.label) + '</td><td>' + esc(sigShort(row.n)) + '</td><td>' + esc(row.rel) + '</td></tr>'; }).join('') +
+    '</tbody></table><div class="small muted">' + (kmRows.length === 1 ? 'No key changes found: one key for the whole track. ' : '') + 'Role is the key\'s relation to the home key, in chord-chart numerals (capitals for major, lower case for minor). Only clear key moves lasting 16 seconds or more are listed, so brief chord color or passing chords will not show up. This is a key map, not a chord chart.</div></div>';
+  var parentName = spell(r.sig.parent, r.sig.n) + ' major';
+  var staffHtml = '<div class="staffbox"><div class="label" style="margin:0 0 6px">KEY SIGNATURE</div>' + staffSvg(r.sig.n) +
+    '<div class="small muted">' + esc(r.keyName) + ': ' + esc(sigText(r.sig.n)) + (r.key.mode !== 'major' ? '. ' + esc(r.keyName) + ' uses the signature of ' + esc(parentName) + '.' : '') + '</div></div>';
   var curve = r.curve, step = Math.max(1, Math.ceil(curve.length / 400)), pts = [];
   for (var ci = 0; ci < curve.length; ci += step) {
     var sm = 0, cnt = 0;
@@ -740,7 +829,7 @@ function render(name, r) {
     '<div class="cols">' +
       '<div class="card colorcard"><div class="label" style="margin:0">SYNESTHESIA COLOR</div>' +
       '<div class="swrow"><div class="swatch" style="background:' + r.color.hex + '"></div><div><div class="swname">' + esc(r.keyName) + ': ' + esc(r.color.name) + '</div><div class="small muted">Palette: Scriabin\'s key-to-color scheme</div></div></div>' +
-      '<p class="note" style="margin:0">Matched to the key\'s tonic. Major and minor share a color, and sources differ a little on exact hues. One documented system, not a universal standard.</p></div>' +
+      '<p class="note" style="margin:0">Matched to the key\'s tonic. Major and minor share a color, and sources differ a little on exact hues. One documented system, not a universal standard.</p>' + staffHtml + kmHtml + '</div>' +
       '<div class="card guesscard"><div class="label" style="margin:0">BEST GUESS FROM ACOUSTIC FEATURES</div>' +
       '<div><h3>Mood</h3><div class="chips">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +

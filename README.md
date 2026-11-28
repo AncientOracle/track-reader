@@ -23,12 +23,15 @@ Drop in one MP3, WAV, FLAC, M4A, MP4 or OGG file (MP4 and other video files work
 - Energy rating
 
 **Color**
-- The Scriabin color for the key's tonic. Major and minor share a color, and published versions of Scriabin's scheme differ slightly on exact hues. This is one documented system, not a universal standard.
+- The Scriabin color for the key's tonic, plus a staff showing the key signature. Major and minor share a color, and published versions of Scriabin's scheme differ slightly on exact hues. This is one documented system, not a universal standard.
 
 **Energy arc and cue points**
 - An energy curve showing when a track goes from calm to action: how much is happening (notes and beats), how loud and how bright, measured against that track's own range
 - Cue points such as "1:53 energy steps up (Calm to Active)", also "the feel changes" when the sound gets busier, louder or brighter at a similar overall level
 - Levels (Calm, Active, Driving, Full intensity) are relative to the track, not absolute
+
+**Key map**
+- A simple chord-chart style list of the key changes found (time, key, signature, and the key's role against the home key, such as IV or relative minor). Only clear key moves of 16 seconds or more are listed. It is a key map, not a chord chart.
 
 **Best guess (predicted from acoustic features)**
 - Mood words, scene suggestions, a game master blurb and a film/sync note
