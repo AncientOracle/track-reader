@@ -65,29 +65,25 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 .foot{margin:0;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
 footer{font-size:14px;color:var(--muted);max-width:760px}
 [hidden]{display:none!important}
+.print-only{display:none}
+.curve{width:100%;height:120px;display:block;background:var(--tile);border-radius:10px}
+.marks{position:relative;height:24px;margin-top:6px}
+.marks span{position:absolute;transform:translateX(-50%);font-size:13px;color:var(--muted)}
+.cues{margin:12px 0 0;padding-left:20px}
+.cues li{margin:4px 0}
+.chip.tagchip{background:transparent;border:1px solid var(--dash);color:var(--text);font-size:14px}
 @media (max-width:820px){
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .report{padding:20px}
   .swatch{width:84px;height:84px}
 }
 @media print{
-  @page{size:letter;margin:.6in}
-  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body{background:#fff;color:#1A1A1A;font-size:14px}
-  .wrap{padding:0;gap:16px;max-width:none}
-  .no-print,.hero,.tag,.drop,.status,footer{display:none!important}
-  .report{background:#fff;border:0;padding:0;gap:18px;color:#1A1A1A;break-inside:avoid}
-  .brand{font-size:14px}
-  .brand small{display:none}
-  .rtitle{font-size:26px}
-  .muted,.label,.note,.tile .k,.tile .s,.guesscard h3,.seglist div,.foot{color:#444}
-  .seglist b{color:#1A1A1A}
-  .tile,.card{background:#fff;border:1px solid #BBB}
-  .tile .v{font-size:20px}
-  .chip{background:#fff;border:1px solid #888;color:#1A1A1A}
-  .chip.scene{border-color:#888;color:#1A1A1A}
-  .swatch,.seg{border:1px solid #1A1A1A}
-  .foot{border-top:1px solid #BBB}
+  @page{size:letter;margin:.75in}
+  body{background:#fff;color:#000}
+  .wrap{display:block;padding:0;max-width:none}
+  .wrap > *{display:none!important}
+  .wrap > #printSheet{display:block!important}
+  #printSheet{font:11pt/1.5 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#000;margin:0}
 }
 </style>
 </head>
@@ -106,9 +102,9 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
   <section id="drop" class="drop no-print" aria-label="Audio file drop zone">
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#E8C547" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
     <div class="big">Drop an audio file here</div>
-    <div class="fine">MP3, WAV, FLAC, M4A or OGG · one track at a time</div>
+    <div class="fine">MP3, WAV, FLAC, M4A, MP4 or OGG · one track at a time</div>
     <button type="button" id="chooseBtn" class="btn">Choose file</button>
-    <input type="file" id="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" hidden>
+    <input type="file" id="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.mp4,.m4v,.mov,.webm" hidden>
   </section>
 
   <div class="no-print">
@@ -117,6 +113,7 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
   </div>
 
   <section id="report" class="report" hidden aria-label="Track report"></section>
+  <pre id="printSheet" class="print-only" aria-hidden="true"></pre>
 
   <footer>
     Measured values (tempo, key, length, level) are calculated from your audio. Mood and scene suggestions are best guesses predicted from acoustic features, and they are labeled that way everywhere, including the printed page. Nothing is uploaded and nothing is stored.
@@ -234,6 +231,9 @@ async function analyzeFrames(x, sr, onProgress) {
     var f = k * sr / N, midi = 69 + 12 * Math.log(f / 440) / Math.LN2;
     binPc[k] = ((Math.round(midi) % 12) + 12) % 12;
   }
+  var bLo = Math.max(2, Math.floor(40 * N / sr)), bHi = Math.min(N / 2 - 2, Math.floor(140 * N / sr));
+  var mags = new Float32Array(N / 2);
+  var bass = new Float32Array(nFrames * 12);
   var chroma = new Float32Array(nFrames * 12), rms = new Float32Array(nFrames), cent = new Float32Array(nFrames);
   var re = new Float32Array(N), im = new Float32Array(N);
   for (var fi = 0; fi < nFrames; fi++) {
@@ -242,18 +242,30 @@ async function analyzeFrames(x, sr, onProgress) {
     rms[fi] = Math.sqrt(e / N);
     if (rms[fi] < 1e-4) { cent[fi] = 0; continue; }
     fft(re, im);
-    var tot = 0, num = 0, cs = 0, base = fi * 12;
+    var tot = 0, num = 0, cs = 0, base = fi * 12, maxMag = 0;
     for (var b = 1; b < N / 2; b++) {
       var mag = Math.sqrt(re[b] * re[b] + im[b] * im[b]);
       tot += mag; num += mag * (b * sr / N);
       var pc = binPc[b];
       if (pc >= 0) { var m = Math.sqrt(mag); chroma[base + pc] += m; cs += m; }
+      mags[b] = mag; if (mag > maxMag) maxMag = mag;
+    }
+    var bestB = -1, bestM = 0;
+    for (var bb = bLo; bb <= bHi; bb++) {
+      if (mags[bb] > bestM && mags[bb] >= mags[bb - 1] && mags[bb] >= mags[bb + 1]) { bestM = mags[bb]; bestB = bb; }
+    }
+    if (bestB > 0 && bestM >= 0.15 * maxMag) {
+      var ya = mags[bestB - 1], yb = mags[bestB], yc = mags[bestB + 1], den = ya - 2 * yb + yc;
+      var delta = den !== 0 ? 0.5 * (ya - yc) / den : 0;
+      var fq = (bestB + clamp(delta, -0.5, 0.5)) * sr / N;
+      var bpc = ((Math.round(69 + 12 * Math.log(fq / 440) / Math.LN2) % 12) + 12) % 12;
+      bass[base + bpc] += Math.sqrt(bestM);
     }
     cent[fi] = tot > 0 ? num / tot : 0;
     if (cs > 0) for (var q = 0; q < 12; q++) chroma[base + q] /= cs;
     if (fi % 40 === 0) { if (onProgress) onProgress(fi / nFrames); await tick(); }
   }
-  return { chroma: chroma, rms: rms, cent: cent, nFrames: nFrames, hopSec: hop / sr };
+  return { chroma: chroma, bass: bass, rms: rms, cent: cent, nFrames: nFrames, hopSec: hop / sr };
 }
 
 function pearson(a, b) {
@@ -285,6 +297,36 @@ function detectKey(c) {
 }
 
 function keyLabel(k) { return NOTE_NAMES[k.tonic] + ' ' + k.mode; }
+
+/* Krumhansl-Schmuckler finds which SET of notes fits. The bass line then tells us which note
+   feels like home, so a D dorian piece (same notes as C major) is not called C major. */
+var MODE_NAMES = { 2: 'dorian', 4: 'phrygian', 5: 'lydian', 7: 'mixolydian', 11: 'locrian' };
+function tonalCenter(chroma, bass) {
+  var k = detectKey(chroma);
+  if (!k) return null;
+  var m = k.mode === 'major' ? k.tonic : (k.tonic + 3) % 12;
+  var rel = (m + 9) % 12;
+  var out = { idx: k.idx, tonic: k.tonic, mode: k.mode, major: k.mode === 'major', score: k.score, gap: k.gap, conf: k.conf, modalNote: '' };
+  var tot = 0, i;
+  for (i = 0; i < 12; i++) tot += bass[i];
+  if (tot > 0) {
+    var peak = 0;
+    for (i = 1; i < 12; i++) if (bass[i] > bass[peak]) peak = i;
+    var sh = function (pc) { return bass[pc] / tot; };
+    var deg = (peak - m + 12) % 12, home = NOTE_NAMES[m] + ' major';
+    if (MODE_NAMES[deg] && sh(peak) >= 0.35 && sh(peak) >= 1.6 * sh(m) && sh(peak) >= 1.6 * sh(rel)) {
+      out.tonic = peak; out.mode = MODE_NAMES[deg]; out.major = (deg === 5 || deg === 7);
+      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + NOTE_NAMES[peak]; 
+    } else if (k.mode === 'major' && sh(rel) >= 0.3 && sh(rel) >= 1.6 * sh(m)) {
+      out.tonic = rel; out.mode = 'minor'; out.major = false;
+      out.modalNote = 'the notes fit ' + home + ', but the bass centers on ' + NOTE_NAMES[rel];
+    } else if (k.mode === 'minor' && sh(m) >= 0.3 && sh(m) >= 1.6 * sh(k.tonic)) {
+      out.tonic = m; out.mode = 'major'; out.major = true;
+      out.modalNote = 'the notes fit ' + NOTE_NAMES[k.tonic] + ' minor, but the bass centers on ' + NOTE_NAMES[m];
+    }
+  }
+  return out;
+}
 
 /* Tempo from the autocorrelation of a spectral-flux onset envelope. */
 async function analyzeTempo(x, sr, onProgress) {
@@ -351,7 +393,7 @@ async function analyzeTempo(x, sr, onProgress) {
     if (sc > best) { best = sc; bestBpm = bpm; bestRaw = raw; }
   }
   var strength = bestRaw / Math.max(1e-9, sumRaw / cnt);
-  return { bpm: bestBpm, strength: strength, onsetPerSec: onsetPerSec };
+  return { bpm: bestBpm, strength: strength, onsetPerSec: onsetPerSec, env: env2, frameRate: frameRate };
 }
 
 /* Feature normalisers (0..1). */
@@ -372,26 +414,86 @@ function addChroma(frames, s, e) {
   return out;
 }
 
-/* Section timeline: key per ~8 s window, smoothed, split on key or energy change. */
-function segment(fr, g) {
-  var nFrames = fr.nFrames, hopSec = fr.hopSec;
-  var W = Math.max(8, Math.round(8 / hopSec));
-  var nW = Math.max(1, Math.ceil(nFrames / W));
-  var idx = [], en = [], wc = [], i, w;
-  for (w = 0; w < nW; w++) {
-    var s = w * W, e = Math.min(nFrames, s + W);
-    var cw = addChroma(fr, s, e); wc.push(cw);
-    var k = detectKey(cw);
+function addBass(frames, s, e) {
+  var out = new Float32Array(12);
+  for (var f = s; f < e; f++) for (var i = 0; i < 12; i++) out[i] += frames.bass[f * 12 + i];
+  return out;
+}
+function percentile(arr, p) {
+  var a = Array.prototype.slice.call(arr).sort(function (x, y) { return x - y; });
+  if (!a.length) return 0;
+  var i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+  return a[lo] + (a[hi] - a[lo]) * (i - lo);
+}
+/* Scale a feature to 0..1 against this track's own range. A track that barely varies stays near 0.5. */
+function normTrack(vals, floor) {
+  var p10 = percentile(vals, 0.05), p90 = percentile(vals, 0.95), med = percentile(vals, 0.5), spread = p90 - p10;
+  var denom = Math.max(spread, floor), base = spread >= floor ? p10 : med - denom / 2;
+  return vals.map(function (v) { return clamp((v - base) / denom, 0, 1); });
+}
+function meanRange(a, i, j) { var s = 0; for (var q = i; q < j; q++) s += a[q]; return s / Math.max(1, j - i); }
+
+/* One intensity value (0..1) per second: how much is happening (notes and beats), how loud, how bright. */
+function intensityCurve(fr, tempo, duration) {
+  var nSec = Math.max(1, Math.floor(duration));
+  var act = new Array(nSec), db = new Array(nSec), cen = new Array(nSec), lastCen = 0;
+  var env = tempo.env, fRate = tempo.frameRate, hop = fr.hopSec;
+  for (var s = 0; s < nSec; s++) {
+    var i0 = Math.floor(s * fRate), i1 = Math.min(env.length, Math.floor((s + 1) * fRate)), sum = 0;
+    for (var i = i0; i < i1; i++) sum += env[i];
+    act[s] = i1 > i0 ? sum / (i1 - i0) : 0;
+    var f0 = Math.min(fr.nFrames - 1, Math.floor(s / hop));
+    var f1 = Math.min(fr.nFrames, Math.max(f0 + 1, Math.floor((s + 1) / hop)));
     var sq = 0, cs = 0, cn = 0;
-    for (var f = s; f < e; f++) { sq += fr.rms[f] * fr.rms[f]; if (fr.rms[f] > 1e-4) { cs += fr.cent[f]; cn++; } }
-    var db = 20 * Math.log10(Math.max(1e-6, Math.sqrt(sq / Math.max(1, e - s))));
-    var cen = cn ? cs / cn : 0;
-    /* Relative major/minor pairs share the same notes, so they count as one key family and do not trigger a split. */
-    idx.push(k ? (k.mode === 'major' ? k.tonic : (k.tonic + 3) % 12) : -1);
-    en.push(0.5 * loudNorm(db) + 0.5 * brightNorm(cen));
+    for (var f = f0; f < f1; f++) { sq += fr.rms[f] * fr.rms[f]; if (fr.rms[f] > 1e-4) { cs += fr.cent[f]; cn++; } }
+    db[s] = 20 * Math.log10(Math.max(1e-6, Math.sqrt(sq / Math.max(1, f1 - f0))));
+    if (cn) lastCen = cs / cn;
+    cen[s] = lastCen;
   }
-  /* Boundaries come from how different the harmony is on either side of a window edge,
-     not from the argmax key, which flickers between closely related keys. */
+  var a0 = Math.max(percentile(act, 0.5), 1e-6);
+  var la = act.map(function (v) { return Math.log((v + 0.05 * a0) / a0) / Math.LN2; });
+  var na = normTrack(la, 1.0), nl = normTrack(db, 4), nc = normTrack(cen, 500);
+  var curve = new Array(nSec);
+  for (var k = 0; k < nSec; k++) curve[k] = 0.45 * na[k] + 0.3 * nl[k] + 0.25 * nc[k];
+  return { curve: curve, db: db, cen: cen, na: na, nl: nl, nc: nc };
+}
+
+/* Seconds where the intensity steps up or down: compare the 5 s before with the 5 s after. */
+function findShifts(curve, feats, thr, minGap, maxN) {
+  var n = curve.length, side = 5, steps = new Array(n).fill(0), i, j;
+  for (i = 3; i < n - 2; i++) {
+    var hi = Math.min(n, i + side), lo = Math.max(0, i - side);
+    var best = Math.abs(meanRange(curve, i, hi) - meanRange(curve, lo, i));
+    for (j = 0; j < feats.length; j++) best = Math.max(best, 0.85 * Math.abs(meanRange(feats[j], i, hi) - meanRange(feats[j], lo, i)));
+    steps[i] = best;
+  }
+  var cands = [];
+  for (i = 3; i < n - 2; i++) {
+    var v = Math.abs(steps[i]);
+    if (v < thr) continue;
+    var isPeak = true;
+    for (j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (Math.abs(steps[j]) > v) { isPeak = false; break; }
+    if (isPeak) cands.push({ t: i, v: v });
+  }
+  cands.sort(function (x, y) { return y.v - x.v; });
+  var picked = [];
+  cands.forEach(function (c) {
+    if (picked.length >= maxN) return;
+    for (var q = 0; q < picked.length; q++) if (Math.abs(picked[q] - c.t) < minGap) return;
+    picked.push(c.t);
+  });
+  return picked.sort(function (x, y) { return x - y; });
+}
+
+var LEVELS = ['Calm', 'Active', 'Driving', 'Full intensity'];
+function levelOf(x) { return x < 0.3 ? 0 : x < 0.55 ? 1 : x < 0.8 ? 2 : 3; }
+
+/* Sections: split where the energy steps (or the harmony changes), then describe each stretch. */
+function segment(fr, ci, g) {
+  var curve = ci.curve, duration = g.duration, hopSec = fr.hopSec, nFrames = fr.nFrames, i, w;
+  var shifts = findShifts(curve, [ci.na, ci.nl, ci.nc], 0.2, 10, 7);
+  var W = Math.max(8, Math.round(8 / hopSec)), nW = Math.max(1, Math.ceil(nFrames / W)), wc = [];
+  for (w = 0; w < nW; w++) wc.push(addChroma(fr, w * W, Math.min(nFrames, (w + 1) * W)));
   function meanChroma(a, b) {
     var o = new Float32Array(12);
     for (var j = Math.max(0, a); j < Math.min(nW, b); j++) for (var q = 0; q < 12; q++) o[q] += wc[j][q];
@@ -402,50 +504,55 @@ function segment(fr, g) {
     for (var q = 0; q < 12; q++) { d += a[q] * b[q]; na += a[q] * a[q]; nb += b[q] * b[q]; }
     return (na > 0 && nb > 0) ? d / Math.sqrt(na * nb) : 1;
   }
-  var sim = [1];
-  for (i = 1; i < nW; i++) sim.push(cosine(meanChroma(i - 2, i), meanChroma(i, i + 2)));
-  var ens = en.map(function (v, j) {
-    var s2 = 0, n2 = 0;
-    for (var d = -1; d <= 1; d++) { if (en[j + d] !== undefined) { s2 += en[j + d]; n2++; } }
-    return s2 / n2;
-  });
-  var segs = [{ w0: 0, w1: 1 }];
+  var sims = [1];
+  for (i = 1; i < nW; i++) sims.push(cosine(meanChroma(i - 2, i), meanChroma(i, i + 2)));
+  var times = shifts.slice();
   for (i = 1; i < nW; i++) {
-    var harmonicEdge = sim[i] < 0.85 && sim[i] <= sim[i - 1] && (i + 1 >= nW || sim[i] <= sim[i + 1]);
-    if (harmonicEdge || Math.abs(ens[i] - ens[i - 1]) > 0.22) segs.push({ w0: i, w1: i + 1 });
-    else segs[segs.length - 1].w1 = i + 1;
-  }
-  function mergeShortest(minWins) {
-    while (segs.length > 1) {
-      var si = -1, sl = 1e9;
-      for (var q = 0; q < segs.length; q++) { var L = segs[q].w1 - segs[q].w0; if (L < sl) { sl = L; si = q; } }
-      if (sl >= minWins) break;
-      if (si > 0) { segs[si - 1].w1 = segs[si].w1; segs.splice(si, 1); }
-      else { segs[1].w0 = segs[0].w0; segs.splice(0, 1); }
+    if (sims[i] < 0.75 && sims[i] <= sims[i - 1] && (i + 1 >= nW || sims[i] <= sims[i + 1])) {
+      var kt = i * W * hopSec, near = false;
+      for (var q = 0; q < times.length; q++) if (Math.abs(times[q] - kt) < 16) near = true;
+      if (!near && kt >= 16 && kt <= duration - 16) times.push(kt);
     }
   }
-  mergeShortest(2);
-  while (segs.length > 8) {
-    var shortest = 0, shortLen = 1e9;
-    for (var q2 = 0; q2 < segs.length; q2++) { var L2 = segs[q2].w1 - segs[q2].w0; if (L2 < shortLen) { shortLen = L2; shortest = q2; } }
-    if (shortest > 0) { segs[shortest - 1].w1 = segs[shortest].w1; segs.splice(shortest, 1); }
-    else { segs[1].w0 = segs[0].w0; segs.splice(0, 1); }
+  times = times.filter(function (t) { return t >= 8 && t <= duration - 8; }).sort(function (a, b) { return a - b; });
+  var kept = [];
+  times.forEach(function (t) { if (!kept.length || t - kept[kept.length - 1] >= 8) kept.push(t); });
+  if (kept.length > 8) kept = kept.slice(0, 8);
+  var edges = [0].concat(kept).concat([duration]);
+  var sections = [];
+  for (i = 0; i < edges.length - 1; i++) {
+    var start = edges[i], end = edges[i + 1];
+    var fs = Math.min(nFrames - 1, Math.floor(start / hopSec)), fe = Math.min(nFrames, Math.max(fs + 1, Math.ceil(end / hopSec)));
+    var bassV = (end - start) >= 20 ? addBass(fr, fs, fe) : new Float32Array(12);
+    var key = (fe - fs >= 3 ? tonalCenter(addChroma(fr, fs, fe), bassV) : null) || g.key;
+    var a = Math.floor(start), b = Math.max(a + 1, Math.min(curve.length, Math.ceil(end)));
+    var inten = meanRange(curve, a, b);
+    var ln = loudNorm(meanRange(ci.db, a, b)), bn = brightNorm(meanRange(ci.cen, a, b));
+    var ar = 0.4 * inten + 0.25 * g.tn + 0.2 * ln + 0.15 * bn;
+    var va = valenceOf(key.major ? 'major' : 'minor', bn, g.tn);
+    var lv = levelOf(inten);
+    sections.push({
+      start: start, end: end, key: key, label: keyLabel(key), color: SCRIABIN[key.tonic],
+      mood: MOODS[quadrant(ar, va)].words[0], energy: energyLabel(ar), intensity: inten, levelIdx: lv, level: LEVELS[lv],
+      fa: meanRange(ci.na, a, b), fl: meanRange(ci.nl, a, b), fc: meanRange(ci.nc, a, b)
+    });
   }
-  return segs.map(function (sg, n) {
-    var s = sg.w0 * W, e = Math.min(nFrames, sg.w1 * W);
-    var key = detectKey(addChroma(fr, s, e)) || g.key;
-    var sq = 0, cs = 0, cn = 0;
-    for (var f = s; f < e; f++) { sq += fr.rms[f] * fr.rms[f]; if (fr.rms[f] > 1e-4) { cs += fr.cent[f]; cn++; } }
-    var db = 20 * Math.log10(Math.max(1e-6, Math.sqrt(sq / Math.max(1, e - s))));
-    var bn = brightNorm(cn ? cs / cn : 0), ln = loudNorm(db);
-    var ar = arousalOf(g.tn, ln, g.on, bn), va = valenceOf(key.mode, bn, g.tn);
-    return {
-      start: sg.w0 * W * hopSec,
-      end: n === segs.length - 1 ? g.duration : Math.min(g.duration, sg.w1 * W * hopSec),
-      key: key, label: keyLabel(key), color: SCRIABIN[key.tonic],
-      mood: MOODS[quadrant(ar, va)].words[0], energy: energyLabel(ar)
-    };
-  });
+  function describe(d) {
+    var up = [], down = [];
+    if (d.a >= 0.15) up.push('busier'); else if (d.a <= -0.15) down.push('sparser');
+    if (d.l >= 0.15) up.push('louder'); else if (d.l <= -0.15) down.push('quieter');
+    if (d.c >= 0.15) up.push('brighter'); else if (d.c <= -0.15) down.push('darker');
+    return up.concat(down).join(', ');
+  }
+  var cues = [];
+  for (i = 1; i < sections.length; i++) {
+    var A = sections[i - 1], B = sections[i];
+    var d = { a: B.fa - A.fa, l: B.fl - A.fl, c: B.fc - A.fc };
+    var big = Math.max(Math.abs(d.a), Math.abs(d.l), Math.abs(d.c)), note = describe(d);
+    if (B.levelIdx !== A.levelIdx) cues.push({ t: B.start, dir: B.levelIdx > A.levelIdx ? 'up' : 'down', from: A.level, to: B.level, note: note });
+    else if (big >= 0.2 && note) cues.push({ t: B.start, dir: 'shift', from: A.level, to: B.level, note: note });
+  }
+  return { sections: sections, cues: cues };
 }
 
 TR.analyze = async function (channels, sampleRate, onProgress) {
@@ -464,25 +571,31 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
   if (fr.nFrames < 3) throw new Error('That clip is too short to analyze. Try a longer track.');
   var tempo = await analyzeTempo(x, sr, function (p) { rep(0.45 + 0.5 * p, 'Finding the beat…'); });
   rep(0.96, 'Writing the report…');
-  var gk = detectKey(addChroma(fr, 0, fr.nFrames));
+  var gk = tonalCenter(addChroma(fr, 0, fr.nFrames), addBass(fr, 0, fr.nFrames));
   var cs = 0, cn = 0;
   for (var f = 0; f < fr.nFrames; f++) if (fr.rms[f] > 1e-4) { cs += fr.cent[f]; cn++; }
   var centroid = cn ? cs / cn : 0;
   var tn = tempoNorm(tempo.bpm), ln = loudNorm(rmsDb), bn = brightNorm(centroid);
-  var on = clamp((tempo.onsetPerSec - 1) / 4, 0, 1);
-  var ar = arousalOf(tn, ln, on, bn), va = valenceOf(gk.mode, bn, tn);
+  var ci = intensityCurve(fr, tempo, duration);
+  var peak = percentile(ci.curve, 0.75);
+  var ar = 0.4 * peak + 0.25 * tn + 0.2 * ln + 0.15 * bn;
+  var va = valenceOf(gk.major ? 'major' : 'minor', bn, tn);
   var q = quadrant(ar, va), M = MOODS[q];
   var words = M.words.slice(0, 4);
   if (Math.abs(va - 0.5) < 0.1) words[3] = ar >= 0.5 ? 'Restless' : 'Bittersweet';
-  var sections = segment(fr, { key: gk, tn: tn, on: on, duration: duration });
+  var seg = segment(fr, ci, { key: gk, tn: tn, duration: duration });
+  var parts = [], lastLvl = -1;
+  seg.sections.forEach(function (sc) { if (sc.levelIdx !== lastLvl) { parts.push(sc.level + ' from ' + fmt(sc.start)); lastLvl = sc.levelIdx; } });
+  var arcText = parts.length > 1 ? 'Energy arc: ' + parts.join(', then ') + '. ' : '';
   return {
     duration: duration, bpm: tempo.bpm, tempoStrength: tempo.strength, key: gk, keyName: keyLabel(gk),
     color: SCRIABIN[gk.tonic], rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
-    quadrant: q, moods: words, scenes: M.scenes, blurb: M.blurb, film: M.film, sections: sections
+    quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film,
+    sections: seg.sections, cues: seg.cues, curve: ci.curve
   };
 };
 
-TR.SCRIABIN = SCRIABIN; TR.NOTE_NAMES = NOTE_NAMES; TR.detectKey = detectKey;
+TR.SCRIABIN = SCRIABIN; TR.NOTE_NAMES = NOTE_NAMES; TR.detectKey = detectKey; TR.tonalCenter = tonalCenter;
 if (typeof module !== 'undefined' && module.exports) module.exports = TR;
 if (typeof document === 'undefined') return;
 
@@ -505,44 +618,107 @@ function textOn(hex) {
 
 var current = null;
 
+function tagWord(str) {
+  return String(str).replace(/[^A-Za-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join('');
+}
+function keyTag(k) {
+  var n = NOTE_NAMES[k.tonic], base = n.charAt(0);
+  if (n.length === 2) base += (n.charAt(1) === 'b' ? 'Flat' : 'Sharp');
+  return '#' + base + k.mode.charAt(0).toUpperCase() + k.mode.slice(1);
+}
+function hashtags(r) {
+  var out = ['#TTRPGMusic', '#TabletopRPG', '#GameMasterTools', '#IndieComposer', '#FilmScoring', '#SyncMusic'];
+  r.moods.forEach(function (m) { out.push('#' + tagWord(m)); });
+  r.scenes.forEach(function (m) { out.push('#' + tagWord(m)); });
+  var b = r.bpm;
+  out.push(b < 76 ? '#SlowTempo' : b < 108 ? '#MidTempo' : b < 140 ? '#UpTempo' : '#FastTempo');
+  out.push('#' + Math.round(b) + 'BPM');
+  out.push(keyTag(r.key));
+  out.push('#Synesthesia', '#Scriabin');
+  var seen = {}, uniq = [];
+  out.forEach(function (t) { var k = t.toLowerCase(); if (!seen[k]) { seen[k] = 1; uniq.push(t); } });
+  return uniq;
+}
+
+function cueText(c) {
+  if (c.dir === 'shift') return 'the feel changes (' + c.note + ')';
+  return 'energy ' + (c.dir === 'up' ? 'steps up' : 'drops') + ': ' + c.from + ' to ' + c.to + (c.note ? ' (' + c.note + ')' : '');
+}
+
 function reportText(name, r) {
-  var lines = [];
-  lines.push('TRACK READER REPORT');
-  lines.push('Track: ' + name);
-  lines.push('');
-  lines.push('MEASURED FROM THE AUDIO');
-  lines.push('- Tempo: ' + Math.round(r.bpm) + ' BPM (estimated; half or double time is possible)');
-  lines.push('- Key: ' + r.keyName + ' (confidence: ' + r.key.conf + ')');
-  lines.push('- Length: ' + fmt(r.duration));
-  lines.push('- Average level: ' + r.rmsDb.toFixed(1) + ' dBFS RMS');
-  lines.push('- Energy: ' + r.energy);
-  lines.push('');
-  lines.push("SYNESTHESIA COLOR (Scriabin's key-to-color scheme)");
-  lines.push('- ' + r.keyName + ': ' + r.color.name + ' (' + r.color.hex + ')');
-  lines.push('');
-  lines.push('BEST GUESS FROM ACOUSTIC FEATURES');
-  lines.push('- Mood: ' + r.moods.join(', '));
-  lines.push('- Scenes: ' + r.scenes.join(', '));
-  lines.push('- Game master use: ' + r.blurb);
-  lines.push('- Film and sync: ' + r.film);
-  lines.push('');
-  lines.push('SECTION TIMELINE');
+  var L = [];
+  L.push('# Track Reader report: ' + name);
+  L.push('');
+  L.push('## Measured from the audio');
+  L.push('- Tempo: ' + Math.round(r.bpm) + ' BPM (estimated, half or double time is possible)');
+  L.push('- Key: ' + r.keyName + (r.key.modalNote ? ' (' + r.key.modalNote + ')' : ' (confidence: ' + r.key.conf + ')'));
+  L.push('- Length: ' + fmt(r.duration));
+  L.push('- Average level: ' + r.rmsDb.toFixed(1) + ' dBFS RMS');
+  L.push('- Energy: ' + r.energy);
+  L.push('');
+  L.push('## Synesthesia color');
+  L.push("- " + r.keyName + ': ' + r.color.name + ' (' + r.color.hex + ")");
+  L.push("- Palette: Scriabin's key-to-color scheme (one documented system, not a universal standard)");
+  L.push('');
+  L.push('## Best guess (predicted from acoustic features)');
+  L.push('- Mood: ' + r.moods.join(', '));
+  L.push('- Scenes: ' + r.scenes.join(', '));
+  L.push('- Game master use: ' + r.blurb);
+  L.push('- Film and sync: ' + r.film);
+  L.push('');
+  L.push('## Energy arc and cue points');
+  if (r.cues.length) {
+    r.cues.forEach(function (c) { L.push('- ' + fmt(c.t) + ': ' + cueText(c)); });
+  } else {
+    L.push('- No big energy shifts found: the track stays at one level.');
+  }
+  L.push('- Levels are relative to this track: Calm means calm compared with the rest of this piece.');
+  L.push('');
+  L.push('## Sections (where the key or energy changes)');
   r.sections.forEach(function (s, i) {
-    lines.push((i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + ' | ' + s.label + ' | ' + s.color.name + ' | ' + s.mood + ' (guess)');
+    L.push((i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + ': ' + s.level + ', ' + s.label + ', ' + s.color.name + ', mood guess: ' + s.mood);
   });
-  lines.push('');
-  lines.push('Measured values are calculated from the audio. Mood and scene suggestions are best guesses predicted from acoustic features.');
-  return lines.join('\n');
+  L.push('');
+  L.push('## Hashtag ideas');
+  L.push(hashtags(r).join(' '));
+  L.push('');
+  L.push('---');
+  L.push('Measured values are calculated from the audio. Mood, scene and hashtag suggestions are best guesses.');
+  return L.join('\n').replace(/[\u2013\u2014]/g, '-');
 }
 
 function render(name, r) {
+  var tags = hashtags(r);
+  var curve = r.curve, step = Math.max(1, Math.ceil(curve.length / 400)), pts = [];
+  for (var ci = 0; ci < curve.length; ci += step) {
+    var sm = 0, cnt = 0;
+    for (var cj = ci; cj < Math.min(curve.length, ci + step); cj++) { sm += curve[cj]; cnt++; }
+    pts.push(((ci + cnt / 2) / curve.length * 1000).toFixed(1) + ',' + (96 - (sm / cnt) * 88).toFixed(1));
+  }
+  var vlines = r.sections.slice(1).map(function (s) {
+    var x = (s.start / r.duration * 1000).toFixed(1);
+    return '<line x1="' + x + '" x2="' + x + '" y1="0" y2="100" stroke="#F5DD85" stroke-width="1.5" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>';
+  }).join('');
+  var marks = r.sections.slice(1).map(function (s) {
+    return '<span style="left:' + (s.start / r.duration * 100).toFixed(2) + '%">' + fmt(s.start) + '</span>';
+  }).join('');
+  var cueList = r.cues.length
+    ? r.cues.map(function (c) { return '<li><b>' + fmt(c.t) + '</b> ' + esc(cueText(c)) + '</li>'; }).join('')
+    : '<li>No big energy shifts found: the track stays at one level.</li>';
+  var arcHtml = '<div><div class="label">ENERGY ARC AND CUE POINTS</div>' +
+    '<svg class="curve" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Energy of the track over time">' +
+    '<polygon points="0,100 ' + pts.join(' ') + ' 1000,100" fill="rgba(232,197,71,0.25)"/>' +
+    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#E8C547" stroke-width="2" vector-effect="non-scaling-stroke"/>' + vlines + '</svg>' +
+    '<div class="marks"><span style="left:0%;transform:none">0:00</span>' + marks + '<span style="left:100%;transform:translateX(-100%)">' + fmt(r.duration) + '</span></div>' +
+    '<ul class="cues">' + cueList + '</ul>' +
+    '<p class="note">Taller means more going on: more notes and beats, louder, brighter. Dashed lines mark where the feel shifts (busier, louder, brighter and so on), so they are good moments to cue a scene change. Levels are relative to this track, so Calm means calm compared with the rest of this piece.</p></div>';
   var tempoNote = r.tempoStrength < 1.8
     ? 'The beat pattern was weak or irregular, so treat the tempo as a rough guess. '
     : 'Tempo is estimated from the beat pattern; half-time or double-time feel is possible. ';
-  var keyNote = r.key.conf === 'low' ? 'Key confidence is low (the harmony may be ambiguous or modulating). ' : '';
+  var keyNote = (r.key.modalNote ? 'Modal reading: ' + r.key.modalNote + ' (the key color follows that home note). ' : '') + (r.key.conf === 'low' ? 'Key confidence is low (the harmony may be ambiguous or modulating). ' : '');
   var tiles = [
     ['Tempo', Math.round(r.bpm) + ' BPM', 'estimated'],
-    ['Key', r.keyName, 'confidence: ' + r.key.conf],
+    ['Key', r.keyName, r.key.modalNote ? 'modal reading' : 'confidence: ' + r.key.conf],
     ['Length', fmt(r.duration), ''],
     ['Average level', r.rmsDb.toFixed(1) + ' dB', 'RMS, dBFS'],
     ['Energy', r.energy, 'level, brightness, pace']
@@ -552,14 +728,14 @@ function render(name, r) {
   var total = Math.max(1, r.duration);
   var bar = r.sections.map(function (s, i) {
     var w = Math.max(0.5, (s.end - s.start) / total * 100);
-    return '<div class="seg" style="flex:' + w.toFixed(2) + ' 1 0;background:' + s.color.hex + ';color:' + textOn(s.color.hex) + '" title="' + esc(s.label + ', ' + s.color.name) + '">' + (i + 1) + '</div>';
+    return '<div class="seg" style="flex:' + w.toFixed(2) + ' 1 0;background:' + s.color.hex + ';color:' + textOn(s.color.hex) + '" title="' + esc(s.label + ', ' + s.color.name) + '">' + (i + 1) + ' ' + esc(s.level) + '</div>';
   }).join('');
   var list = r.sections.map(function (s, i) {
-    return '<div><b>' + (i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + '</b><br>' + esc(s.label) + ' · ' + esc(s.color.name) + '<br>' + esc(s.mood) + ' (guess)</div>';
+    return '<div><b>' + (i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + '</b><br>' + esc(s.level) + ' · ' + esc(s.label) + ' · ' + esc(s.color.name) + '<br>mood: ' + esc(s.mood) + ' (guess)</div>';
   }).join('');
   var html =
     '<div class="rhead"><div><h2 class="rtitle">' + esc(name) + '</h2><div class="muted small">Track Reader report</div></div>' +
-    '<div class="actions no-print"><button type="button" id="copyBtn" class="btn ghost">Copy text</button><button type="button" id="printBtn" class="btn">Print report</button></div></div>' +
+    '<div class="actions no-print"><button type="button" id="copyBtn" class="btn ghost">Copy text</button><button type="button" id="saveBtn" class="btn ghost">Save .md</button><button type="button" id="printBtn" class="btn">Print report</button></div></div>' +
     '<div><div class="label">MEASURED FROM THE AUDIO</div><div class="tiles">' + tiles + '</div><p class="note">' + esc(tempoNote + keyNote) + '</p></div>' +
     '<div class="cols">' +
       '<div class="card colorcard"><div class="label" style="margin:0">SYNESTHESIA COLOR</div>' +
@@ -571,13 +747,22 @@ function render(name, r) {
       '<div><h3>How a game master could use it</h3><p>' + esc(r.blurb) + '</p></div>' +
       '<div><h3>Film and sync</h3><p>' + esc(r.film) + '</p></div></div>' +
     '</div>' +
-    '<div><div class="label">SECTION TIMELINE</div><div class="bar">' + bar + '</div><div class="seglist">' + list + '</div>' +
-    '<p class="note">Each section gets its own key, color and mood read, so a piece that modulates is not flattened into one label.</p></div>' +
+    arcHtml + '<div><div class="label">HASHTAG IDEAS</div><div class="chips">' + tags.map(function (t) { return '<span class="chip tagchip">' + esc(t) + '</span>'; }).join('') + '</div><p class="note">Suggestions built from the mood, scenes, tempo and key. Copy text and Save .md include them.</p></div>' +
+    '<div><div class="label">SECTIONS: WHERE THE KEY OR ENERGY CHANGES</div><div class="bar">' + bar + '</div><div class="seglist">' + list + '</div>' +
+    '<p class="note">How to read this: each colored block is one stretch of the track, split where the energy level or the key changes. The color is that stretch\'s Scriabin color and the width is how long it lasts. A track that stays at one level in one key shows as a single block, which is normal.</p></div>' +
     '<p class="foot">Measured values are calculated from the audio. Mood and scene suggestions are best guesses predicted from acoustic features.</p>';
   var box = $('report');
   box.innerHTML = html;
   box.hidden = false;
-  $('printBtn').addEventListener('click', function () { window.print(); });
+  $('printBtn').addEventListener('click', function () { $('printSheet').textContent = reportText(name, r); window.print(); });
+  $('saveBtn').addEventListener('click', function () {
+    var blob = new Blob([reportText(name, r) + '\n'], { type: 'text/markdown' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') + '-report.md';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  });
   $('copyBtn').addEventListener('click', function () {
     var text = reportText(name, r), btn = $('copyBtn');
     var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy text'; }, 1600); };
@@ -598,8 +783,10 @@ function setProgress(p) { var pr = $('progress'); pr.hidden = p === null; if (p 
 var busy = false;
 async function handleFile(file) {
   if (busy || !file) return;
-  var okType = (file.type && file.type.indexOf('audio') === 0) || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(file.name);
-  if (!okType) { setStatus('That does not look like an audio file. Try MP3, WAV, FLAC, M4A or OGG.', true); return; }
+  var okType = (file.type && (file.type.indexOf('audio') === 0 || /^video\/(mp4|quicktime|webm)$/.test(file.type))) || /\.(mp3|wav|flac|m4a|aac|ogg|opus|mp4|m4v|mov|webm)$/i.test(file.name);
+  var isVideo = /\.(mp4|m4v|mov|webm)$/i.test(file.name) || (file.type && file.type.indexOf('video') === 0);
+  if (!okType) { setStatus('That does not look like an audio or MP4 file. Try MP3, WAV, FLAC, M4A, MP4 or OGG.', true); return; }
+  if (file.size > 400 * 1024 * 1024) { setStatus('That file is ' + Math.round(file.size / 1048576) + ' MB, which is too big to analyze in a browser page. Export just the audio (WAV or MP3) and try again.', true); return; }
   busy = true;
   $('report').hidden = true;
   setStatus('Decoding audio…'); setProgress(0.01);
@@ -621,7 +808,8 @@ async function handleFile(file) {
     setProgress(null);
     var msg = (err && err.message) ? err.message : '';
     if (/under 5 seconds|too short|silent/.test(msg)) setStatus(msg, true);
-    else setStatus('Could not read that file. Try MP3, WAV, FLAC, M4A or OGG.', true);
+    else if (isVideo) setStatus('The browser could not read the audio inside that video. Export the audio as WAV or MP3 and try again.', true);
+    else setStatus('Could not read that file. Try MP3, WAV, FLAC, M4A, MP4 or OGG.', true);
   }
   busy = false;
 }
