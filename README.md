@@ -8,8 +8,6 @@
 
 I am a composer with synesthesia, and I write music to what I see. That gives me a strong sense of intent, but it does not mean I can tell for certain where a piece will fit once it leaves my head. Being able to write a piece does not mean I can see it clearly from the outside, the way you cannot see the tree while standing in the forest. Every ear works differently, and each of us hears intent in our own way. The goal of this tool is to find the common ground: to measure what can be measured, to offer honest best guesses for the rest, and to put the best information forward alongside the music.
 
-
-
 A free, no-sign-up, no-ads tool for composers. Drop in a music file and get its tempo, key, key changes, energy arc, a Scriabin color for the key, the notes heard most, and a best guess at the mood and where the music could fit: film, TV, documentaries, games, advertising, online content and tabletop RPGs.
 
 Your audio never leaves your machine. Everything runs in the page, and nothing is uploaded or stored.
