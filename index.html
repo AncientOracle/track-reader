@@ -47,18 +47,20 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 .note{margin:12px 0 0;font-size:14px;color:var(--muted)}
 .cols{display:flex;flex-wrap:wrap;gap:24px}
 .card{background:var(--tile);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:16px;border:1px solid transparent}
-.colorcard{flex:1 1 340px;align-self:flex-start;gap:12px}
+.colorcard{flex:1 1 340px;gap:12px}
 .guesscard{flex:2 1 440px}
 .swrow{display:flex;gap:20px;align-items:center}
 .swatch{width:72px;height:72px;border-radius:14px;flex:none;border:1px solid rgba(255,255,255,.25)}
 .notice{font-size:14px;line-height:1.5;color:var(--muted);border:1px solid var(--dash);border-radius:10px;padding:10px 14px;max-width:760px;margin:16px 0 12px}
 .swname{font-size:24px;font-weight:700;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:10px 12px}
-.bar.specbar{height:40px;margin-bottom:12px}
-.specseg{padding:0}
-.speclegend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px}
-.speckey{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.speckey i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(255,255,255,.25)}
+.pitches{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end}
+.pcol{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.pbarwrap{height:84px;width:100%;display:flex;align-items:flex-end;background:var(--line);border-radius:6px;overflow:hidden}
+.pbar{width:100%;background:#6f6a74}
+.pcol.inkey .pbar{background:var(--accent)}
+.pname{font-size:14px;font-weight:600}
+.phz{font-size:12px;color:var(--muted)}
 .chip{padding:8px 14px;border-radius:999px;background:var(--line);font-size:15px}
 .chip.scene{padding:9px 16px;background:transparent;border:1px solid var(--accent);color:var(--accent-soft)}
 .guesscard{gap:28px;padding:28px}
@@ -342,6 +344,16 @@ function sigText(n) {
   return a + (n > 0 ? (a === 1 ? ' sharp' : ' sharps') : (a === 1 ? ' flat' : ' flats')) + ' (' + names.join(', ') + ')';
 }
 
+function pitchRows(r) {
+  var rows = [];
+  for (var pc = 0; pc < 12; pc++) {
+    var semis = pc - 9;
+    rows.push({ pc: pc, name: spell(pc, r.sig.n), hz: 440 * Math.pow(2, semis / 12), v: r.pitches[pc], inKey: false });
+  }
+  var sc = (r.key.mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]);
+  sc.forEach(function (d) { rows[(r.key.tonic + d) % 12].inKey = true; });
+  return rows;
+}
 var ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', 'bV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
 function sigShort(n) { return n === 0 ? 'none' : Math.abs(n) + (n > 0 ? '#' : 'b'); }
 
@@ -668,7 +680,8 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
   if (fr.nFrames < 3) throw new Error('That clip is too short to analyze. Try a longer track.');
   var tempo = await analyzeTempo(x, sr, function (p) { rep(0.45 + 0.5 * p, 'Finding the beat…'); });
   rep(0.96, 'Writing the report…');
-  var gk = tonalCenter(addChroma(fr, 0, fr.nFrames), addBass(fr, 0, fr.nFrames));
+  var gChroma = addChroma(fr, 0, fr.nFrames);
+  var gk = tonalCenter(gChroma, addBass(fr, 0, fr.nFrames));
   var cs = 0, cn = 0;
   for (var f = 0; f < fr.nFrames; f++) if (fr.rms[f] > 1e-4) { cs += fr.cent[f]; cn++; }
   var centroid = cn ? cs / cn : 0;
@@ -688,7 +701,7 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
     duration: duration, bpm: tempo.bpm, tempoStrength: tempo.strength, key: gk, keyName: keyLabel(gk),
     color: SCRIABIN[gk.tonic], sig: keySig(gk), rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
     quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film, fits: M.fits, lengthUse: lengthUse(duration),
-    sections: seg.sections, cues: seg.cues, curve: ci.curve
+    sections: seg.sections, cues: seg.cues, curve: ci.curve, pitches: (function () { var mx = 0, i; for (i = 0; i < 12; i++) mx = Math.max(mx, gChroma[i]); var o = []; for (i = 0; i < 12; i++) o.push(mx > 0 ? gChroma[i] / mx : 0); return o; })()
   };
 };
 
@@ -780,6 +793,9 @@ function reportText(name, r) {
     L.push((i + 1) + '. ' + fmt(s.start) + ' to ' + fmt(s.end) + ': ' + s.level + ', ' + s.label + ', ' + s.color.name + ', mood guess: ' + s.mood);
   });
   L.push('');
+  L.push('## Notes heard most (whole track, standard tuning A4 = 440 Hz)');
+  pitchRows(r).slice().sort(function (a, b) { return b.v - a.v; }).slice(0, 7).forEach(function (x) { L.push('- ' + x.name + ' (' + Math.round(x.hz) + ' Hz): ' + Math.round(x.v * 100) + '% of the strongest note' + (x.inKey ? '' : ', outside the key')); });
+  L.push('');
   L.push('## Key map');
   var km = keyMap(r);
   km.forEach(function (row) { L.push('- ' + fmt(row.start) + ' to ' + fmt(row.end) + ': ' + row.label + ', signature ' + sigShort(row.n) + ', ' + row.rel); });
@@ -798,7 +814,7 @@ function render(name, r) {
   var kmRows = keyMap(r);
   var kmHtml = '<div class="keymap"><div class="label" style="margin:0 0 6px">KEY MAP</div><table class="kmt"><thead><tr><th>Time</th><th>Key</th><th>Sig.</th><th>Role</th></tr></thead><tbody>' +
     kmRows.map(function (row) { return '<tr><td>' + fmt(row.start) + ' to ' + fmt(row.end) + '</td><td>' + esc(row.label) + '</td><td>' + esc(sigShort(row.n)) + '</td><td>' + esc(row.rel) + '</td></tr>'; }).join('') +
-    '</tbody></table><div class="small muted">' + (kmRows.length === 1 ? 'No key changes found: one key for the whole track. ' : '') + 'Role is the key\'s relation to the home key, in chord-chart numerals (capitals for major, lower case for minor). Only clear key moves lasting 16 seconds or more are listed, so brief chord color or passing chords will not show up. This is a key map, not a chord chart.</div></div>';
+    '</tbody></table><div class="small muted">' + (kmRows.length === 1 ? 'No key changes found: one key for the whole track. ' : '') + 'Role is each key\'s relation to the home key (capitals major, lower case minor). Only key moves of 16 seconds or more are listed. A key map, not a chord chart.</div></div>';
   var parentName = spell(r.sig.parent, r.sig.n) + ' major';
   var staffHtml = '';
   var sigLine = esc(r.keyName) + ': ' + esc(sigText(r.sig.n)) + (r.key.mode !== 'major' ? ' (uses the signature of ' + esc(parentName) + ')' : '');
@@ -839,16 +855,10 @@ function render(name, r) {
     return '<div class="tile"><div class="k">' + esc(t[0]) + '</div><div class="v">' + esc(t[1]) + '</div><div class="s">' + esc(t[2]) + '</div></div>';
   }).join('');
   var total = Math.max(1, r.duration);
-  var specTotal = Math.max(1, r.duration);
-  var specBar = kmRows.map(function (row) {
-    var c = SCRIABIN[row.tonic], w = Math.max(0.5, (row.end - row.start) / specTotal * 100);
-    return '<div class="seg specseg" style="flex:' + w.toFixed(2) + ' 1 0;background:' + c.hex + '" title="' + esc(fmt(row.start) + ' ' + row.label + ', ' + c.name) + '"></div>';
-  }).join('');
-  var specLegend = kmRows.map(function (row) {
-    var c = SCRIABIN[row.tonic];
-    return '<span class="speckey"><i style="background:' + c.hex + '"></i>' + esc(fmt(row.start)) + ' ' + esc(row.label) + ' <span class="muted">' + esc(c.name) + '</span></span>';
-  }).join('');
-  var specHtml = '<div class="bar specbar">' + specBar + '</div><div class="speclegend">' + specLegend + '</div>';
+  var pr = pitchRows(r);
+  var pitchHtml = '<div class="pitches">' + pr.map(function (x) {
+    return '<div class="pcol' + (x.inKey ? ' inkey' : '') + '"><div class="pbarwrap"><div class="pbar" style="height:' + Math.max(3, Math.round(x.v * 100)) + '%"></div></div><div class="pname">' + esc(x.name) + '</div><div class="phz">' + Math.round(x.hz) + '</div></div>';
+  }).join('') + '</div><p class="note" style="margin-top:10px">Bar height is how strongly each note is present across the track (measured). Gold bars are in the key. Numbers are each note\'s frequency in Hz, standard tuning (A4 = 440 Hz); other octaves double or halve it.</p>';
   var bar = r.sections.map(function (s, i) {
     var w = Math.max(0.5, (s.end - s.start) / total * 100);
     return '<div class="seg" style="flex:' + w.toFixed(2) + ' 1 0;background:' + s.color.hex + ';color:' + textOn(s.color.hex) + '" title="' + esc(s.label + ', ' + s.color.name) + '">' + (i + 1) + ' ' + esc(s.level) + '</div>';
@@ -868,7 +878,7 @@ function render(name, r) {
       '<div><h3>Mood</h3><div class="chips">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG use</h3><p>' + esc(r.blurb) + '</p></div>' +
-      '<div><h3>Key colors across the track</h3>' + specHtml + '</div>' +
+      '<div><h3>Notes heard most (pitch strength, whole track)</h3>' + pitchHtml + '</div>' +
       '</div>' +
     '</div>' +
     '<div><div class="label">COULD FIT: BEST GUESS BY USE</div><div class="fitgrid">' + r.fits.map(function (f) { return '<div class="fitcell"><div class="fitname">' + esc(f[0]) + '</div><div class="small">' + esc(f[1]) + '</div></div>'; }).join('') + '</div><p class="note" style="margin-top:12px"><strong>Length:</strong> ' + esc(r.lengthUse) + '</p><p class="note">Best guesses from the mood and energy of the track. Measured length is exact.</p></div>' +
