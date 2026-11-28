@@ -78,7 +78,9 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 .seglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:14px}
 .seglist div{font-size:14px;color:var(--muted)}
 .seglist b{color:var(--text)}
-.foot{margin:0;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+.foot{margin:0;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.footcell{background:var(--bg);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.footcell strong{color:var(--text);font-size:14px}
 footer{font-size:14px;color:var(--muted);max-width:760px}
 [hidden]{display:none!important}
 .print-only{display:none}
@@ -142,9 +144,6 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
   <section id="report" class="report" hidden aria-label="Track report"></section>
   <pre id="printSheet" class="print-only" aria-hidden="true"></pre>
 
-  <footer>
-    Measured values (tempo, key, length, level) are calculated from your audio. Mood and scene suggestions are best guesses predicted from acoustic features, and they are labeled that way everywhere, including the printed page. Nothing is uploaded and nothing is stored.
-  </footer>
 </main>
 
 <script>
@@ -885,7 +884,7 @@ function render(name, r) {
   var pr = pitchRows(r);
   var pitchHtml = '<div class="pitches">' + pr.map(function (x) {
     return '<div class="pcol' + (x.inKey ? ' inkey' : '') + '"><div class="pbarwrap"><div class="pbar" style="height:' + Math.max(3, Math.round(x.v * 100)) + '%"></div></div><div class="pname">' + esc(x.name) + '</div><div class="phz">' + Math.round(x.hz) + '</div></div>';
-  }).join('') + '</div><p class="note" style="margin-top:10px">Bar height is how strongly each note is present across the track (measured). Gold bars are in the key. Numbers are each note\'s frequency in Hz, standard tuning (A4 = 440 Hz); other octaves double or halve it.</p>';
+  }).join('') + '</div><p class="note" style="margin-top:28px">Bar height is how strongly each note is present across the track (measured). Gold bars are in the key. Numbers are each note\'s frequency in Hz, standard tuning (A4 = 440 Hz); other octaves double or halve it.</p>';
   var bar = r.sections.map(function (s, i) {
     var w = Math.max(0.5, (s.end - s.start) / total * 100);
     return '<div class="seg" style="flex:' + w.toFixed(2) + ' 1 0;background:' + s.color.hex + ';color:' + textOn(s.color.hex) + '" title="' + esc(s.label + ', ' + s.color.name) + '">' + (i + 1) + ' ' + esc(s.level) + '</div>';
@@ -912,7 +911,7 @@ function render(name, r) {
     arcHtml + '<div><div class="label">HASHTAG IDEAS</div><div class="chips">' + tags.map(function (t) { return '<span class="chip tagchip">' + esc(t) + '</span>'; }).join('') + '</div><p class="note">Suggestions built from the mood, scenes, tempo and key. Copy text and Save .md include them.</p></div>' +
     '<div><div class="label">SECTIONS: WHERE THE KEY OR ENERGY CHANGES</div><div class="bar">' + bar + '</div><div class="seglist">' + list + '</div>' +
     '<p class="note">How to read this: each colored block is one stretch of the track, split where the energy level or the key changes. The color is that stretch\'s Scriabin color and the width is how long it lasts. A track that stays at one level in one key shows as a single block, which is normal.</p></div>' +
-    '<p class="foot">Measured values are calculated from the audio. Mood and scene suggestions are best guesses predicted from acoustic features.</p>';
+    '<div class="foot"><div class="footcell"><strong>Measured</strong><span>Tempo, key, length, level and note strengths are calculated from your audio.</span></div><div class="footcell"><strong>Best guess</strong><span>Mood, scenes, uses and hashtags are predicted from acoustic features and labeled that way everywhere, including the printed page.</span></div><div class="footcell"><strong>Private</strong><span>Nothing is uploaded and nothing is stored. Everything runs in this page.</span></div></div>';
   var box = $('report');
   box.innerHTML = html;
   box.hidden = false;
