@@ -47,13 +47,20 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 .note{margin:12px 0 0;font-size:14px;color:var(--muted)}
 .cols{display:flex;flex-wrap:wrap;gap:24px}
 .card{background:var(--tile);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:16px;border:1px solid transparent}
-.colorcard{flex:1 1 340px;gap:12px}
+.colorcard{flex:1 1 340px;gap:22px}
 .guesscard{flex:2 1 440px}
 .swrow{display:flex;gap:20px;align-items:center}
 .swatch{width:72px;height:72px;border-radius:14px;flex:none;border:1px solid rgba(255,255,255,.25)}
 .notice{font-size:14px;line-height:1.5;color:var(--muted);border:1px solid var(--dash);border-radius:10px;padding:10px 14px;max-width:760px;margin:16px 0 12px}
 .swname{font-size:24px;font-weight:700;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:10px 12px}
+.chips.moods{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.chips.scenes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.chips.moods .chip,.chips.scenes .chip{text-align:center}
+.views{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.viewrow{display:flex;align-items:center;gap:14px}
+.viewrow i{width:36px;height:36px;border-radius:8px;flex:none;border:1px solid rgba(255,255,255,.25)}
+.viewrow i.none{background:transparent;border-style:dashed}
 .pitches{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end}
 .pcol{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .pbarwrap{height:84px;width:100%;display:flex;align-items:flex-end;background:var(--line);border-radius:6px;overflow:hidden}
@@ -63,7 +70,7 @@ h1{margin:0;font-size:clamp(30px,5vw,48px);line-height:1.1;max-width:760px}
 .phz{font-size:12px;color:var(--muted)}
 .chip{padding:8px 14px;border-radius:999px;background:var(--line);font-size:15px}
 .chip.scene{padding:9px 16px;background:transparent;border:1px solid var(--accent);color:var(--accent-soft)}
-.guesscard{gap:28px;padding:28px}
+.guesscard{gap:34px;padding:28px}
 .guesscard h3{margin:0 0 12px;font-size:14px;font-weight:400;color:var(--muted)}
 .guesscard p{margin:0;font-size:16px}
 .bar{display:flex;gap:4px;height:56px}
@@ -80,7 +87,7 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
 .keymap{display:flex;flex-direction:column;gap:4px;margin-top:14px}
 .kmt{width:100%;border-collapse:collapse;font-size:14px}
 .kmt th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:4px 8px 4px 0;border-bottom:1px solid var(--dash)}
-.kmt td:first-child{white-space:nowrap}
+.kmt td:first-child,.kmt td:nth-child(2){white-space:nowrap}
 .fitgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
 .fitcell{background:var(--tile);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
 .fitname{font-weight:700;font-size:15px}
@@ -344,6 +351,18 @@ function sigText(n) {
   return a + (n > 0 ? (a === 1 ? ' sharp' : ' sharps') : (a === 1 ? ' flat' : ' flats')) + ' (' + names.join(', ') + ')';
 }
 
+var NEWTON = { 0: ['Red', '#D9363E'], 2: ['Yellow', '#E8C547'], 4: ['Green', '#5FB36B'], 5: ['Blue', '#4A7BD0'], 7: ['Indigo', '#3F3FA0'], 9: ['Violet', '#8A4FC0'], 11: ['Orange', '#E8893A'] };
+var RIMSKY = { 0: ['White', '#F2F2F2'], 2: ['Golden-brown', '#B8862F'], 4: ['Sapphire blue', '#2F5BB8'], 5: ['Green', '#5FB36B'], 7: ['Brownish-gold', '#A67C2E'], 9: ['Rosy', '#E58FA0'], 11: ['Dark blue', '#1F2F6B'] };
+function colorViews(r) {
+  var t = r.key.tonic, v = [];
+  v.push({ sys: 'Scriabin (1911, by key)', name: r.color.name, hex: r.color.hex });
+  v.push({ sys: 'Newton (1704, by pitch)', name: NEWTON[t] ? NEWTON[t][0] : null, hex: NEWTON[t] ? NEWTON[t][1] : null });
+  v.push({ sys: 'Rimsky-Korsakov (by key)', name: RIMSKY[t] ? RIMSKY[t][0] : null, hex: RIMSKY[t] ? RIMSKY[t][1] : null });
+  return v;
+}
+function patternNote(r) {
+  return (r.key.mode === 'major' || r.key.mode === 'lydian' || r.key.mode === 'mixolydian' ? 'Many synesthetes report major-type keys as clear and vibrant colors.' : 'Many synesthetes report minor-type keys as darker, muddier or shadowed colors.') + ' Higher notes tend to look lighter and bass notes darker.';
+}
 function pitchRows(r) {
   var rows = [];
   for (var pc = 0; pc < 12; pc++) {
@@ -796,6 +815,10 @@ function reportText(name, r) {
   L.push('## Notes heard most (whole track, standard tuning A4 = 440 Hz)');
   pitchRows(r).slice().sort(function (a, b) { return b.v - a.v; }).slice(0, 7).forEach(function (x) { L.push('- ' + x.name + ' (' + Math.round(x.hz) + ' Hz): ' + Math.round(x.v * 100) + '% of the strongest note' + (x.inKey ? '' : ', outside the key')); });
   L.push('');
+  L.push('## Same key, other color systems');
+  colorViews(r).forEach(function (c) { L.push('- ' + c.sys + ': ' + (c.name || 'no color listed for this note')); });
+  L.push('- ' + patternNote(r));
+  L.push('');
   L.push('## Key map');
   var km = keyMap(r);
   km.forEach(function (row) { L.push('- ' + fmt(row.start) + ' to ' + fmt(row.end) + ': ' + row.label + ', signature ' + sigShort(row.n) + ', ' + row.rel); });
@@ -855,6 +878,10 @@ function render(name, r) {
     return '<div class="tile"><div class="k">' + esc(t[0]) + '</div><div class="v">' + esc(t[1]) + '</div><div class="s">' + esc(t[2]) + '</div></div>';
   }).join('');
   var total = Math.max(1, r.duration);
+  var cv = colorViews(r);
+  var viewsHtml = '<div class="views"><div class="label" style="margin:0 0 4px">THE SAME KEY, THREE SYSTEMS</div>' + cv.map(function (c) {
+    return '<div class="viewrow">' + (c.hex ? '<i style="background:' + c.hex + '"></i>' : '<i class="none"></i>') + '<div><div class="small muted">' + esc(c.sys) + '</div><div>' + (c.name ? esc(c.name) : 'No color listed for this note') + '</div></div></div>';
+  }).join('') + '<p class="note" style="margin:4px 0 0">' + esc(patternNote(r)) + ' These systems are artistic or theoretical, not biological fact, and list natural-note tonics only.</p></div>';
   var pr = pitchRows(r);
   var pitchHtml = '<div class="pitches">' + pr.map(function (x) {
     return '<div class="pcol' + (x.inKey ? ' inkey' : '') + '"><div class="pbarwrap"><div class="pbar" style="height:' + Math.max(3, Math.round(x.v * 100)) + '%"></div></div><div class="pname">' + esc(x.name) + '</div><div class="phz">' + Math.round(x.hz) + '</div></div>';
@@ -873,10 +900,10 @@ function render(name, r) {
     '<div class="cols">' +
       '<div class="card colorcard"><div class="label" style="margin:0">SYNESTHESIA COLOR</div>' +
       '<div class="swrow"><div class="swatch" style="background:' + r.color.hex + '"></div><div><div class="swname">' + esc(r.keyName) + ': ' + esc(r.color.name) + '</div><div class="small muted">Palette: Scriabin\'s key-to-color scheme</div><div class="small" style="margin-top:6px">Key signature: ' + sigLine + '</div></div></div>' +
-      '<p class="note" style="margin:0">Matched to the key\'s tonic. Major and minor share a color, and sources differ a little on exact hues. One documented system, not a universal standard.</p>' + staffHtml + kmHtml + '</div>' +
+      '<p class="note" style="margin:0">Colors follow the key\'s tonic; major and minor share one.</p>' + viewsHtml + kmHtml + '</div>' +
       '<div class="card guesscard"><div class="label" style="margin:0">BEST GUESS FROM ACOUSTIC FEATURES</div>' +
-      '<div><h3>Mood</h3><div class="chips">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
-      '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
+      '<div><h3>Mood</h3><div class="chips moods">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
+      '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips scenes">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG use</h3><p>' + esc(r.blurb) + '</p></div>' +
       '<div><h3>Notes heard most (pitch strength, whole track)</h3>' + pitchHtml + '</div>' +
       '</div>' +
