@@ -73,7 +73,9 @@ footer{font-size:14px;color:var(--muted);max-width:760px}
 .kmt{width:100%;border-collapse:collapse;font-size:14px}
 .kmt th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:4px 8px 4px 0;border-bottom:1px solid var(--dash)}
 .kmt td:first-child{white-space:nowrap}
-.fits td:first-child{white-space:normal;width:34%;padding-right:12px}
+.fitgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+.fitcell{background:var(--tile);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.fitname{font-weight:700;font-size:15px}
 .kmt td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .curve{width:100%;height:120px;display:block;background:var(--tile);border-radius:10px}
 .marks{position:relative;height:24px;margin-top:6px}
@@ -852,8 +854,9 @@ function render(name, r) {
       '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG use</h3><p>' + esc(r.blurb) + '</p></div>' +
       '<div><h3>Film and sync</h3><p>' + esc(r.film) + '</p></div>' +
-      '<div><h3>Could fit: best guess by use</h3><table class="kmt fits"><tbody>' + r.fits.map(function (f) { return '<tr><td><strong>' + esc(f[0]) + '</strong></td><td>' + esc(f[1]) + '</td></tr>'; }).join('') + '<tr><td><strong>Length</strong></td><td>' + esc(r.lengthUse) + '</td></tr></tbody></table></div></div>' +
+      '</div>' +
     '</div>' +
+    '<div><div class="label">COULD FIT: BEST GUESS BY USE</div><div class="fitgrid">' + r.fits.map(function (f) { return '<div class="fitcell"><div class="fitname">' + esc(f[0]) + '</div><div class="small">' + esc(f[1]) + '</div></div>'; }).join('') + '</div><p class="note" style="margin-top:12px"><strong>Length:</strong> ' + esc(r.lengthUse) + '</p><p class="note">Best guesses from the mood and energy of the track. Measured length is exact.</p></div>' +
     arcHtml + '<div><div class="label">HASHTAG IDEAS</div><div class="chips">' + tags.map(function (t) { return '<span class="chip tagchip">' + esc(t) + '</span>'; }).join('') + '</div><p class="note">Suggestions built from the mood, scenes, tempo and key. Copy text and Save .md include them.</p></div>' +
     '<div><div class="label">SECTIONS: WHERE THE KEY OR ENERGY CHANGES</div><div class="bar">' + bar + '</div><div class="seglist">' + list + '</div>' +
     '<p class="note">How to read this: each colored block is one stretch of the track, split where the energy level or the key changes. The color is that stretch\'s Scriabin color and the width is how long it lasts. A track that stays at one level in one key shows as a single block, which is normal.</p></div>' +
