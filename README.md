@@ -2,6 +2,14 @@
 
 ![Vibe coded](https://img.shields.io/badge/vibe%20coded-yes-blueviolet) ![No sign-up](https://img.shields.io/badge/sign--up-none-success) ![Runs locally](https://img.shields.io/badge/runs-in%20your%20browser-informational)
 
+> **This project is vibe coded.** Claude (Anthropic) wrote the code from plain-language direction by a composer rather than a programmer. See [Vibe coded](#vibe-coded) below for why and how.
+
+## Mission
+
+I am a composer with synesthesia, and I write music to what I see. That gives me a strong sense of intent, but it does not mean I can tell for certain where a piece will fit once it leaves my head. Being able to write a piece does not mean I can see it clearly from the outside, the way you cannot see the tree while standing in the forest. Every ear works differently, and each of us hears intent in our own way. The goal of this tool is to find the common ground: to measure what can be measured, to offer honest best guesses for the rest, and to put the best information forward alongside the music.
+
+
+
 A free, no-sign-up, no-ads tool for composers. Drop in a music file and get its tempo, key, key changes, energy arc, a Scriabin color for the key, the notes heard most, and a best guess at the mood and where the music could fit: film, TV, documentaries, games, advertising, online content and tabletop RPGs.
 
 Your audio never leaves your machine. Everything runs in the page, and nothing is uploaded or stored.
@@ -9,12 +17,6 @@ Your audio never leaves your machine. Everything runs in the page, and nothing i
 ## Please read: intended use
 
 This is a free tool for checking **your own music**. Please use it only on tracks you made or have the right to analyze. Do not use it to look at other people's music without permission, to copy, steal or pass off someone else's work, or for any illegal or harmful purpose. The author is not responsible for misuse. This is not legal advice.
-
-## A note from the author
-
-I am a composer with synesthesia, and I write music to what I see. That gives me a strong sense of intent, but it does not mean I can tell for certain where a piece will fit once it leaves my head. Being able to write a piece does not mean I can see it clearly from the outside, the way you cannot see the tree while standing in the forest. Every ear works differently, and each of us hears intent in our own way. The goal of this tool is to find the common ground: to measure what can be measured, to offer honest best guesses for the rest, and to put the best information forward alongside the music.
-
-
 
 ## Use it
 
