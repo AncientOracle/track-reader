@@ -194,6 +194,16 @@ var MOODS = {
         scenes: ['Boss fight','Chase through danger','Ambush','Siege'],
         blurb: 'Driving and dark. Use it when the stakes spike: a boss reveal, a pursuit, an ambush. Start it as initiative is rolled to push urgency, and let it run until the fight is decided.',
         film: 'Suits thriller and action cues, chase scenes, and tense trailer builds.' },
+  AM: { words: ['Atmospheric','Eerie','Haunting','Brooding'],
+        fits: [['Film and trailers','Horror and mystery openings, dream or memory sequences, sound-design beds under dialogue'],
+               ['TV and streaming','Suspense and supernatural series, quiet tension under scenes, cold opens'],
+               ['Documentary and op-docs','Nature, ghost-story and archive segments, reflective or ominous narration beds'],
+               ['Games','Haunted or abandoned areas, exploration ambience, menu and loading ambience, tabletop dread scenes'],
+               ['Advertising and brand','Luxury, fragrance and art-film spots, mood pieces with long, quiet builds'],
+               ['Online and social','Ambient and ASMR-style loops, horror and mystery channels, sleep and focus streams']],
+        scenes: ['Haunted ruins','Ghostly presence','Vast empty landscape','Ritual or seance'],
+        blurb: 'Sparse and atmospheric: low tones, space and texture with little rhythm. Use it as background for dread, mystery or isolation, such as ruins, a ghost, a ritual or a long journey. Keep it low so your voice carries over it.',
+        film: '' },
   LP: { words: ['Warm','Peaceful','Hopeful','Gentle'],
         fits: [['Film and trailers','Romance and family drama, quiet emotional beats, closing scenes'],['TV and streaming','Slice-of-life and drama underscore, lifestyle and cooking shows, gentle end credits'],['Documentary and op-docs','Nature, personal portraits, reflective narration beds'],['Games','Safe-town and rest areas, menus, tabletop downtime and roleplay scenes'],['Advertising and brand','Wellness, home, food, banking and healthcare spots'],['Online and social','Podcast beds, tutorials and explainers, study or relaxation streams']],
         scenes: ['Quiet village','Campfire rest','Tavern evening','Royal court'],
@@ -708,17 +718,28 @@ TR.analyze = async function (channels, sampleRate, onProgress) {
   var peak = percentile(ci.curve, 0.75);
   var ar = 0.4 * peak + 0.25 * tn + 0.2 * ln + 0.15 * bn;
   var va = valenceOf(gk.major ? 'major' : 'minor', bn, tn);
-  var q = quadrant(ar, va), M = MOODS[q];
+  var noBeat = tempo.strength < 3, dark = centroid < 700, ambient = noBeat && dark && rmsDb < -14;
+  var q = ambient ? 'AM' : quadrant(ar, va), M = MOODS[q];
+  if (ambient) ar = Math.min(ar, 0.4);
+  var why = [];
+  if (ambient) why.push('the track reads as sparse and atmospheric, which is a rough category');
+  if (noBeat) why.push('no clear beat was found, so tempo and energy are shaky');
+  if (Math.abs(ar - 0.5) < 0.08) why.push('the energy sits near the line between calm and active');
+  if (Math.abs(va - 0.5) < 0.1) why.push('the mood sits between bright and dark');
+  if (gk.conf !== 'high') why.push('the key is not a confident reading');
+  if (duration > 240) why.push('long tracks change over time, and this is one answer for the whole piece');
+  var certainty = why.length >= 3 ? 'Low' : why.length >= 1 ? 'Medium' : 'High';
   var words = M.words.slice(0, 4);
-  if (Math.abs(va - 0.5) < 0.1) words[3] = ar >= 0.5 ? 'Restless' : 'Bittersweet';
+  if (!ambient && Math.abs(va - 0.5) < 0.1) words[3] = ar >= 0.5 ? 'Restless' : 'Bittersweet';
   var seg = segment(fr, ci, { key: gk, tn: tn, duration: duration });
   var parts = [], lastLvl = -1;
   seg.sections.forEach(function (sc) { if (sc.levelIdx !== lastLvl) { parts.push(sc.level + ' from ' + fmt(sc.start)); lastLvl = sc.levelIdx; } });
   var arcText = parts.length > 1 ? 'Energy arc: ' + parts.join(', then ') + '. ' : '';
   return {
+    onsetPerSec: tempo.onsetPerSec, centroid: centroid, peak: peak,
     duration: duration, bpm: tempo.bpm, tempoStrength: tempo.strength, key: gk, keyName: keyLabel(gk),
     color: SCRIABIN[gk.tonic], sig: keySig(gk), rmsDb: rmsDb, energy: energyLabel(ar), arousal: ar, valence: va,
-    quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film, fits: M.fits, lengthUse: lengthUse(duration),
+    quadrant: q, moods: words, scenes: M.scenes, blurb: arcText + M.blurb, film: M.film, fits: M.fits, certainty: certainty, why: why, lengthUse: lengthUse(duration),
     sections: seg.sections, cues: seg.cues, curve: ci.curve, pitches: (function () { var mx = 0, i; for (i = 0; i < 12; i++) mx = Math.max(mx, gChroma[i]); var o = []; for (i = 0; i < 12; i++) o.push(mx > 0 ? gChroma[i] / mx : 0); return o; })()
   };
 };
@@ -778,7 +799,7 @@ function reportText(name, r) {
   L.push('# Track Reader report: ' + name);
   L.push('');
   L.push('## Measured from the audio');
-  L.push('- Tempo: ' + Math.round(r.bpm) + ' BPM (estimated, half or double time is possible)');
+  L.push('- Tempo: ' + Math.round(r.bpm) + ' BPM (' + (r.tempoStrength < 3 ? 'no clear beat found, treat as unreliable' : 'estimated, half or double time is possible') + ')');
   L.push('- Key: ' + r.keyName + (r.key.modalNote ? ' (' + r.key.modalNote + ')' : ' (confidence: ' + r.key.conf + ')'));
   L.push('- Key signature: ' + sigText(r.sig.n));
   L.push('- Length: ' + fmt(r.duration));
@@ -790,6 +811,7 @@ function reportText(name, r) {
   L.push("- Palette: Scriabin's key-to-color scheme (one documented system, not a universal standard)");
   L.push('');
   L.push('## Best guess (predicted from acoustic features)');
+  L.push('- Confidence in this guess: ' + r.certainty + (r.why.length ? ' (' + r.why.join('; ') + ')' : ''));
   L.push('- Mood: ' + r.moods.join(', '));
   L.push('- Tabletop RPG scenes: ' + r.scenes.join(', '));
   L.push('- Tabletop RPG use: ' + r.blurb);
@@ -863,8 +885,8 @@ function render(name, r) {
     '<div class="marks"><span style="left:0%;transform:none">0:00</span>' + marks + '<span style="left:100%;transform:translateX(-100%)">' + fmt(r.duration) + '</span></div>' +
     '<ul class="cues">' + cueList + '</ul>' +
     '<p class="note">Taller means more going on: more notes and beats, louder, brighter. Dashed lines mark where the feel shifts (busier, louder, brighter and so on), so they are good moments to cue a scene change. Levels are relative to this track, so Calm means calm compared with the rest of this piece.</p></div>';
-  var tempoNote = r.tempoStrength < 1.8
-    ? 'The beat pattern was weak or irregular, so treat the tempo as a rough guess. '
+  var tempoNote = r.tempoStrength < 3
+    ? 'No clear beat was found (common in ambient or free-time music), so treat the tempo as a rough guess. '
     : 'Tempo is estimated from the beat pattern; half-time or double-time feel is possible. ';
   var keyNote = (r.key.modalNote ? 'Modal reading: ' + r.key.modalNote + ' (the key color follows that home note). ' : '') + (r.key.conf === 'low' ? 'Key confidence is low (the harmony may be ambiguous or modulating). ' : '');
   var tiles = [
@@ -901,6 +923,7 @@ function render(name, r) {
       '<div class="swrow"><div class="swatch" style="background:' + r.color.hex + '"></div><div><div class="swname">' + esc(r.keyName) + ': ' + esc(r.color.name) + '</div><div class="small muted">Palette: Scriabin\'s key-to-color scheme</div><div class="small" style="margin-top:6px">Key signature: ' + sigLine + '</div></div></div>' +
       '<p class="note" style="margin:0">Colors follow the key\'s tonic; major and minor share one.</p>' + viewsHtml + kmHtml + '</div>' +
       '<div class="card guesscard"><div class="label" style="margin:0">BEST GUESS FROM ACOUSTIC FEATURES</div>' +
+      '<div><h3>Confidence in this guess: ' + esc(r.certainty) + '</h3>' + (r.why.length ? '<p class="small muted" style="margin:0">' + esc(r.why.join('; ') + '.') + '</p>' : '') + '</div>' +
       '<div><h3>Mood</h3><div class="chips moods">' + r.moods.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG scenes it could score</h3><div class="chips scenes">' + r.scenes.map(function (m) { return '<span class="chip scene">' + esc(m) + '</span>'; }).join('') + '</div></div>' +
       '<div><h3>Tabletop RPG use</h3><p>' + esc(r.blurb) + '</p></div>' +
